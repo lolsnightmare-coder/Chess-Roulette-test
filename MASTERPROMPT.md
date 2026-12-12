@@ -127,7 +127,7 @@ done
 | `src/ui/menu.lua` | Title screen. |
 | `src/ui/app.lua` | Game screen and bot turn timer. |
 | `test/run_chess.lua` | 32 rule checks. |
-| `test/run_cards.lua` | 39 card, match and bot checks. |
+| `test/run_cards.lua` | Card, match and bot checks. |
 
 ## Rules for the next agent
 
@@ -147,8 +147,9 @@ done
 
 ## Current state
 
-- 11 of 37 cards are coded: all tier 1 cards.
-- Tier 2 and 3 cards have text but no effect. The screen refuses them.
-- The bot drafts cards but does not use them.
-- Two players on one screen, save and load are not built.
-- 71 checks pass in the terminal.
+- All 39 cards are coded: 24 abilities and 15 curses, in 3 tiers.
+- The bot uses cards with simple rules (Bot.tryUseCard).
+- Two players can play on one screen with a pass-the-mouse reveal.
+- Save and load work (S / L, and a LOAD GAME button on the title screen).
+- Card-free mode works.
+- Run the tests to see the current count. Do not trust a number in this file.

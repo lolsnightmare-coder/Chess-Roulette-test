@@ -305,10 +305,10 @@ local list = {
     },
     {
         id = "bunker", name = "Bunker", type = ABILITY, tier = 2,
-        desc = "Your king cannot be captured for 1 turn.",
+        desc = "Your king cannot be captured on the next enemy turn.",
         targets = {},
         apply = function(m, colour, sqs)
-            m.effects[colour].kingSafe = 1
+            m.effects[colour].kingSafe = 2
             return true
         end,
     },
@@ -326,15 +326,32 @@ local list = {
                 return false, "You cannot rewind a king capture."
             end
             m.chess.board[last.from] = last.piece
-            if last.capture then
-                local victimSq = last.to
-                if m.chess.ep == last.to then
-                    victimSq = Chess.sqIndex(Chess.fileOf(last.to), Chess.rankOf(last.from))
-                end
+            if last.flag == "ep" and last.capture then
+                local victimSq = Chess.sqIndex(Chess.fileOf(last.to), Chess.rankOf(last.from))
                 m.chess.board[victimSq] = last.capture
+                m.chess.board[last.to] = nil
                 local list = m.lost[colour]
                 for i = #list, 1, -1 do
                     if list[i].sq == victimSq and list[i].piece == last.capture then
+                        table.remove(list, i)
+                        break
+                    end
+                end
+            elseif last.flag == "castle" then
+                local rank = Chess.rankOf(last.to)
+                m.chess.board[last.to] = nil
+                if Chess.fileOf(last.to) == 7 then
+                    m.chess.board[Chess.sqIndex(8, rank)] = m.chess.board[Chess.sqIndex(6, rank)]
+                    m.chess.board[Chess.sqIndex(6, rank)] = nil
+                else
+                    m.chess.board[Chess.sqIndex(1, rank)] = m.chess.board[Chess.sqIndex(4, rank)]
+                    m.chess.board[Chess.sqIndex(4, rank)] = nil
+                end
+            elseif last.capture then
+                m.chess.board[last.to] = last.capture
+                local list = m.lost[colour]
+                for i = #list, 1, -1 do
+                    if list[i].sq == last.to and list[i].piece == last.capture then
                         table.remove(list, i)
                         break
                     end
@@ -405,7 +422,7 @@ local list = {
         desc = "The enemy sees your hand for one turn.",
         targets = {},
         apply = function(m, colour, sqs)
-            m.effects[colour].openBook = 1
+            m.effects[colour].openBook = 2
             return true
         end,
     },
@@ -441,7 +458,7 @@ local list = {
 
     -- Tier 3 abilities ------------------------------------------------------
     {
-        id = "spy", name = "Spy", type = ABILITY, tier = 3,
+        id = "spy", name = "Spy", type = ABILITY, tier = 3, free = true,
         desc = "Use one enemy piece for one move.",
         targets = {"enemyNonKing"},
         -- Sets effects[colour].spy = sq. Match lets that one piece move as
@@ -587,8 +604,15 @@ local list = {
         desc = "Lose one card from your hand at random.",
         targets = {},
         apply = function(m, colour, sqs)
-            if #m.hands[colour] == 0 then return false, "Your hand is empty." end
-            table.remove(m.hands[colour], math.random(#m.hands[colour]))
+            if #m.hands[colour] <= 1 then return false, "You have no other card to lose." end
+            -- Remove one card at random, but not this Tax card itself.
+            -- Match.useCard removes the used card after apply() runs.
+            local idx = math.random(#m.hands[colour])
+            if m.hands[colour][idx] == "tax" and idx ~= 1 then idx = 1 end
+            -- simplest safe rule: drop a random card other than the first use slot is wrong,
+            -- so drop the last card if the random pick hits Tax itself.
+            if m.hands[colour][idx] == "tax" then idx = #m.hands[colour] end
+            table.remove(m.hands[colour], idx)
             return true
         end,
     },

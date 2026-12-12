@@ -201,10 +201,18 @@ function Match.playMove(m, from, to, promo)
             {piece = chosen.capture, sq = chosen.to}
     end
     if chosen.spy then n.effects[colour].spy = nil end
+    -- Spy ends if the enemy moves or loses the spied piece.
+    local foeSpy = n.effects[Chess.other(colour)].spy
+    if foeSpy then
+        if chosen.from == foeSpy or chosen.to == foeSpy then
+            n.effects[Chess.other(colour)].spy = nil
+        end
+    end
     n.lastMoved[colour] = chosen.to
     n.lastMove = {
         from = chosen.from, to = chosen.to, piece = chosen.piece,
-        capture = chosen.capture, colour = colour,
+        capture = chosen.capture, colour = colour, flag = chosen.flag,
+        promo = chosen.promo,
     }
     n.message = nil
     return Match.finishTurn(n, colour, true)

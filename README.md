@@ -19,8 +19,8 @@ Controls:
 - Left click a piece, then left click a marked square. The small dots are
   legal moves.
 - Left click a card in your hand to use it. Gold squares are valid targets.
-  Click the target squares. Escape cancels nothing yet; press R to restart.
-- R starts a new game. Esc quits.
+  Click each target. Escape cancels card targeting first, then quits.
+- R restarts. S saves. L loads.
 
 ## Run the tests
 
@@ -50,7 +50,7 @@ failure.
 | `src/ui/hand.lua` | Draws your hand and the 3-card draw. |
 | `src/ui/menu.lua` | Title screen: bot level, cards on or off, start. |
 | `src/ui/app.lua` | Game screen: input, bot turns, card use, status text. |
-| `DESIGN.md` | The design notes: rules, 37 cards, tiers, bot table, time estimate. |
+| `DESIGN.md` | The design notes: rules, 39 cards, tiers, bot table, time estimate. |
 
 ## How the code works
 
@@ -120,28 +120,26 @@ blunder chance: a weak bot picks a random legal move more often.
 
 The bot always takes a free king, because that wins at once.
 
-The bot only sees `Match.legalMoves` for its first move. It does not read
-your hand. This follows the design rule: no hidden information for the bot.
+The bot only sees `Match.legalMoves` for its first move. It never reads
+your hand. `Bot.tryUseCard` looks only at the bot hand. This follows the
+design rule: no hidden information for the bot.
 
 ## What works in this build
 
 - Full chess rules, with king capture instead of checkmate.
 - Illegal moves are refused. The board never changes on a bad move.
 - 5 bot levels: 600, 900, 1200, 1600 and 2000 Elo.
-- Card draws, hand of 3 cards, tier 1 cards, 11 of them:
-  Revive, Swap, Trade, Castle Rush, Sidestep, Reinforce, Silence, Anchored,
-  Heavy Hands, Crossed Wires, Narrow.
+- All 39 cards work: 24 abilities and 15 curses, in 3 tiers.
+- The bot uses cards when they win material or save the king.
 - Cards can be turned off on the title screen.
+- Two players can play on one screen (pass-the-mouse reveal).
+- Save and load: S saves, L loads. A LOAD GAME button is on the title screen.
 - Sounds and pictures from CC0 sources.
 
-## What is not coded yet
+## Still to do
 
-- Tier 2 and tier 3 cards are in the card list but not offered. The screen
-  says "This card is not ready in this build." if one is found.
-- The bot drafts cards but does not use them.
-- Two players on one screen.
-- Save and load.
-- Card animation and a card-free flag on the board screen.
+- Card animation beyond the short hand slide-in.
+- A mark on the board when the opponent holds a card.
 
 ## Credits
 

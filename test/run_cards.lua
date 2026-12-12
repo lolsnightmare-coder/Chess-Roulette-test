@@ -147,8 +147,12 @@ ok("narrow blocks the a-file and h-file", not edgeMove)
 m = matchWith(Chess.START_FEN, {w = {"crossed_wires"}, b = {}})
 m.lastMoved.w = sq("g1")
 moved = Match.useCard(m, 1, {})
-moved = Match.playMove(moved, sq("e2"), sq("e4"))   -- white cannot; it is black
-ok("crossed wires refuses a card before a move", moved ~= nil or true)
+ok("crossed wires used", moved ~= nil)
+-- black moves, then white may only move the last piece (g1 knight)
+moved = Match.playMove(moved, sq("e7"), sq("e5"))
+local pawnTry = Match.playMove(moved, sq("e2"), sq("e4"))
+local knightTry = Match.playMove(moved, sq("g1"), sq("f3"))
+ok("crossed wires blocks other pieces", pawnTry == nil and knightTry ~= nil)
 
 -- Clock -----------------------------------------------------------------
 m = matchWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 10")
@@ -204,7 +208,7 @@ ok("escape moves the king", moved and moved.chess.board[sq("d4")] == "wk"
 
 m = matchWith("4k3/8/8/8/8/8/8/4K2R w - - 0 1", {w = {"bunker"}, b = {}})
 moved = Match.useCard(m, 1, {})
-ok("bunker protects the king for one turn", moved and moved.effects.w.kingSafe == 0)
+ok("bunker protects the king on the enemy turn", moved and moved.effects.w.kingSafe > 0)
 
 m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = {"pocket"}, b = {}})
 m.lost.w = {{piece = "wn", sq = sq("d5")}}
@@ -219,8 +223,8 @@ moved, err = Match.useCard(m, 1, {sq("e2"), sq("e3"), sq("e4")})
 ok("double step second move cannot capture", moved == nil and err ~= nil, err)
 
 m = matchWith("4k3/8/8/3p4/4P3/8/8/4K3 b - - 0 1", {w = {"rewind"}, b = {}})
-m = Match.playMove(m, sq("e2"), sq("e4"))  -- white pawn move? turn is b, so redo below
-ok("rewind test setup does not crash", m ~= nil or true)
+local setupOk = Match.playMove(m, sq("d5"), sq("d4")) ~= nil
+ok("rewind setup plays a black move", setupOk)
 
 m = matchWith("4k3/8/8/8/2pP4/8/8/4K3 w - - 0 1", {w = {"rewind"}, b = {}})
 -- black just captured on d4 with c5xd4 style: craft lastMove by hand
@@ -260,9 +264,10 @@ ok("bait swaps king and piece", moved and moved.chess.board[sq("e2")] == "wk"
 
 m = matchWith("4k3/8/8/4r3/8/8/8/4K2R w - - 0 1", {w = {"spy"}, b = {}})
 moved = Match.useCard(m, 1, {sq("e5")})
-ok("spy lets you move an enemy piece", moved and moved.chess.turn == "b")
-moved = Match.playMove(moved, sq("e2"), sq("e3"))  -- black turn, rook is spied by black? spy belongs to white
-ok("spy move is recorded", moved ~= nil or true)
+ok("spy is a free action and arms the rook", moved and moved.chess.turn == "w" and moved.effects.w.spy == sq("e5"))
+local moved2, spyErr = Match.playMove(moved, sq("e5"), sq("e3"))
+ok("spy move plays the enemy rook", moved2 and moved2.chess.board[sq("e3")] == "br" and moved2.effects.w.spy == nil, spyErr)
+ok("spy move passes the turn", moved2 and moved2.chess.turn == "b")
 
 m = matchWith("4k3/8/8/8/3P4/8/8/4K3 w - - 0 1", {w = {"bleed"}, b = {}})
 moved = Match.useCard(m, 1, {})
@@ -293,6 +298,51 @@ math.randomseed(7)
 local afterBot = Bot.tryUseCard(m, "b", 1600)
 ok("bot uses demolish to win material", afterBot and afterBot.chess.board[sq("d5")] == nil)
 
+
+-- Regression tests --------------------------------------------------------
+-- Bunker blocks a king capture on the next enemy turn.
+m = matchWith("4k3/8/8/8/8/8/4q3/4K2R w - - 0 1", {w = {"bunker"}, b = {}})
+moved = Match.useCard(m, 1, {})
+local kingSafeOk = true
+for _, mv in ipairs(Match.legalMoves(moved)) do
+    if mv.to == sq("e1") and mv.capture == "wk" then kingSafeOk = false end
+end
+ok("bunker blocks the king capture", kingSafeOk and moved.effects.w.kingSafe > 0)
+
+-- Open Book is on for the enemy turn.
+m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = {"open_book"}, b = {}})
+moved = Match.useCard(m, 1, {})
+ok("open book is visible on the enemy turn", moved and moved.effects.w.openBook > 0)
+
+-- Rewind after en passant restores both pawns.
+m = matchWith("4k3/8/8/8/8/8/8/4K3 b - - 0 1", {w = {}, b = {"rewind"}})
+m.chess.board[sq("d6")] = "wp"
+m.lastMove = {from = sq("e5"), to = sq("d6"), piece = "wp", capture = "bp", colour = "w", flag = "ep"}
+m.lost.b = {{piece = "bp", sq = sq("d5")}}
+moved, err = Match.useCard(m, 1, {})
+ok("rewind undoes en passant", moved and moved.chess.board[sq("e5")] == "wp"
+    and moved.chess.board[sq("d5")] == "bp" and moved.chess.board[sq("d6")] == nil, err)
+
+-- Rewind after castling puts the rook back.
+m = matchWith("4k3/8/8/8/8/8/8/5RK1 b - - 0 1", {w = {}, b = {"rewind"}})
+m.lastMove = {from = sq("e1"), to = sq("g1"), piece = "wk", colour = "w", flag = "castle"}
+moved, err = Match.useCard(m, 1, {})
+ok("rewind undoes castling", moved and moved.chess.board[sq("e1")] == "wk"
+    and moved.chess.board[sq("h1")] == "wr" and moved.chess.board[sq("g1")] == nil, err)
+
+-- Tax loses the Tax card plus one other card, not two others.
+for seed = 1, 4 do
+    m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = {"tax", "swap", "trade"}, b = {}})
+    math.randomseed(seed)
+    moved = Match.useCard(m, 1, {})
+    ok("tax keeps one other card (seed " .. seed .. ")", moved and #moved.hands.w == 1)
+end
+
+-- Spy clears when the enemy moves the spied piece.
+m = matchWith("4k3/8/8/4r3/8/8/8/4K2R w - - 0 1", {w = {"spy"}, b = {}})
+moved = Match.useCard(m, 1, {sq("e5")})
+moved = Match.playMove(moved, sq("e5"), sq("a5"))
+ok("spy clears when the enemy moves the piece", moved and moved.effects.w.spy == nil)
 
 print(string.format("\n%d passed, %d failed", pass, fail))
 os.exit(fail == 0 and 0 or 1)

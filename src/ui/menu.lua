@@ -32,6 +32,10 @@ local function build(w, h)
         kind = "mode", x = math.floor(w / 2) - 120, y = 396,
         w = 240, h = 40,
     }
+    buttons[#buttons + 1] = {
+        kind = "load", x = math.floor(w / 2) - 140, y = 518,
+        w = 280, h = 44,
+    }
 end
 
 function Menu.hit(x, y)
