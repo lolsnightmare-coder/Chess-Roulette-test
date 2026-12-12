@@ -16,6 +16,10 @@ local state = {
     screen = "menu",
     elo = 1200,
     cardsOn = true,
+    twoPlayer = false,
+    passStep = nil,    -- "show" = press to reveal the next player's hand
+    handAnim = 0,      -- seconds left of the hand draw animation
+    handAnimFrom = nil,
     game = nil,
     selected = nil,
     cardStep = nil,   -- {index=, kinds=, squares={}}
@@ -23,6 +27,23 @@ local state = {
     messageTime = 0,
     botWait = 0,
 }
+
+local function dumpValue(v)
+    local t = type(v)
+    if t == "string" then return string.format("%q", v)
+    elseif t == "number" or t == "boolean" then return tostring(v)
+    elseif t == "table" then
+        local parts = {}
+        for k, val in pairs(v) do
+            local key
+            if type(k) == "number" then key = "[" .. k .. "]"
+            else key = k end
+            parts[#parts + 1] = key .. " = " .. dumpValue(val)
+        end
+        return "{" .. table.concat(parts, ", ") .. "}"
+    end
+    return "nil"
+end
 
 function App.load()
     Theme.load()
@@ -35,12 +56,18 @@ local function say(text)
     state.messageTime = 2.6
 end
 
+local loadGame
 local function newGame()
     state.game = Match.new({cards = state.cardsOn})
     state.selected = nil
     state.cardStep = nil
+    state.passStep = nil
+    state.handAnim = 0
     state.botWait = 0.8
     state.screen = "play"
+    if state.twoPlayer and state.game.pending then
+        state.passStep = "show"
+    end
 end
 
 local function useCard(index, squares)
@@ -56,8 +83,21 @@ local function useCard(index, squares)
     end
 end
 
+local function handColour()
+    if state.twoPlayer then return state.game.chess.turn end
+    return "w"
+end
+
+local function finishPending()
+    -- A draft was picked. In 2-player mode the next player must press
+    -- to see their hand. In bot mode play just continues.
+    if state.twoPlayer and state.game.pending then
+        state.passStep = "show"
+    end
+end
+
 local function startCard(index)
-    local card = Match.cardInfo(state.game, "w", index)
+    local card = Match.cardInfo(state.game, handColour(), index)
     if not card then return end
     if not card.apply then
         say("This card is not ready in this build.")
@@ -77,7 +117,7 @@ local function addCardSquare(sq)
     local step = state.cardStep
     local kind = step.kinds[#step.squares + 1]
     local valid = false
-    for _, candidate in ipairs(Cards.targetSquares(state.game, "w", kind)) do
+    for _, candidate in ipairs(Cards.targetSquares(state.game, handColour(), kind)) do
         if candidate == sq then valid = true break end
     end
     if not valid then
@@ -101,8 +141,12 @@ function App.mousepressed(x, y, button)
             state.elo = hit.value
         elseif hit.kind == "cards" then
             state.cardsOn = not state.cardsOn
+        elseif hit.kind == "mode" then
+            state.twoPlayer = not state.twoPlayer
         elseif hit.kind == "start" then
             newGame()
+        elseif hit.kind == "load" then
+            loadGame()
         end
         return
     end
@@ -119,6 +163,8 @@ function App.mousepressed(x, y, button)
                 state.game = nextState
                 Assets.play("shuffle")
                 state.botWait = 0.8
+                state.handAnim = 0.35
+                finishPending()
             else
                 say(err)
             end
@@ -126,9 +172,16 @@ function App.mousepressed(x, y, button)
         return
     end
 
-    if m.chess.turn ~= "w" then return end
+    if state.passStep == "show" then
+        state.passStep = nil
+        Assets.play("click")
+        return
+    end
 
-    local cardIndex = Hand.hit(x, y, #m.hands.w)
+    if not state.twoPlayer and m.chess.turn ~= "w" then return end
+
+    local who = handColour()
+    local cardIndex = Hand.hit(x, y, #m.hands[who])
     if cardIndex then
         Assets.play("click")
         startCard(cardIndex)
@@ -160,23 +213,62 @@ function App.mousepressed(x, y, button)
         if err then say(err) end
     end
     local piece = m.chess.board[sq]
-    if piece and Chess.colourOf(piece) == "w" then
+    if piece and Chess.colourOf(piece) == handColour() then
         state.selected = sq
     else
         state.selected = nil
     end
 end
 
+local saveGame
+saveGame = function()
+    local data = Match.toData(state.game)
+    data.elo = state.elo
+    local text = "return " .. dumpValue(data)
+    love.filesystem.write("savegame.lua", text)
+    say("Game saved.")
+end
+
+loadGame = function()
+    local text = love.filesystem.read("savegame.lua")
+    if not text then say("No saved game.") return end
+    local chunk = loadstring(text)
+    if not chunk then say("Save file is bad.") return end
+    local data = chunk()
+    local m, err = Match.fromData(data)
+    if not m then say(err or "Load failed.") return end
+    state.game = m
+    state.elo = data.elo or 1200
+    state.cardsOn = m.cardsOn
+    state.selected = nil
+    state.cardStep = nil
+    state.screen = "play"
+    say("Game loaded.")
+end
+
 function App.keypressed(key)
-    if key == "escape" then love.event.quit() end
+    if key == "escape" then
+        if state.cardStep then state.cardStep = nil say("Card use cancelled.") return end
+        love.event.quit()
+    end
     if key == "r" then
         if state.screen == "play" then newGame() end
     end
+    if key == "s" and state.screen == "play" then saveGame() end
+    if key == "l" and state.screen == "play" then loadGame() end
 end
 
 local function botPick()
     local m = state.game
     if m.chess.turn == "b" and not m.pending then
+        -- Bot cards: use a card when it wins material or saves the king.
+        local afterCard = Bot.tryUseCard(m, "b", state.elo)
+        if afterCard then
+            state.game = afterCard
+            Assets.play("card")
+            if afterCard.message then say(afterCard.message) end
+            return
+        end
         local moves = Match.legalMoves(m)
         local move = Bot.chooseMove(m.chess, "b", moves, state.elo)
         if move then
@@ -193,6 +285,7 @@ local function botPick()
 end
 
 function App.update(dt)
+    if state.handAnim > 0 then state.handAnim = state.handAnim - dt end
     if state.messageTime > 0 then
         state.messageTime = state.messageTime - dt
         if state.messageTime <= 0 then state.message = nil end
@@ -214,7 +307,8 @@ function App.update(dt)
         return
     end
 
-    if m.chess.turn == "b" then
+    if state.passStep == "show" then return end
+    if not state.twoPlayer and m.chess.turn == "b" then
         state.botWait = state.botWait - dt
         if state.botWait <= 0 then
             botPick()
@@ -233,6 +327,10 @@ local function statusLine(m)
     elseif m.pending then
         return "Roulette draw for "
             .. (m.pending.colour == "w" and "you" or "the bot") .. "."
+    elseif state.twoPlayer then
+        local who = m.chess.turn
+        return (who == "w" and "White" or "Black") .. " to move. Move "
+            .. m.chess.fullmove .. ". Cards held: " .. #m.hands[who]
     elseif m.chess.turn == "w" then
         return "Your turn. Move " .. m.chess.fullmove
             .. ". Cards held: " .. #m.hands.w
@@ -244,7 +342,7 @@ end
 function App.draw()
     love.graphics.clear(Theme.background)
     if state.screen == "menu" then
-        Menu.draw(state.elo, state.cardsOn)
+        Menu.draw(state.elo, state.cardsOn, state.twoPlayer)
         return
     end
     local m = state.game
@@ -263,7 +361,7 @@ function App.draw()
     love.graphics.setFont(Theme.small)
     love.graphics.setColor(Theme.dim)
     love.graphics.printf("Bot " .. state.elo .. " Elo. Cards: "
-        .. (state.cardsOn and "on" or "off") .. ". R restarts. Esc quits.",
+        .. (state.cardsOn and "on" or "off") .. ". R restarts. S saves. L loads.",
         -24, 22, love.graphics.getWidth() - 24, "right")
 
     local marks = {}
@@ -277,13 +375,28 @@ function App.draw()
     end
     if state.cardStep then
         local step = state.cardStep
-        marks.cardTargets = Cards.targetSquares(m, "w",
+        marks.cardTargets = Cards.targetSquares(m, handColour(),
             step.kinds[#step.squares + 1])
     end
 
     Board.draw(m.chess, state.selected, marks)
-    Hand.draw(m, state.cardStep and state.cardStep.index)
-    if m.pending then Hand.drawDraft(m.pending) end
+    Hand.draw(m, state.cardStep and state.cardStep.index, handColour(), state.handAnim)
+    if state.passStep == "show" then
+        local w, h = love.graphics.getDimensions()
+        love.graphics.setColor(0, 0, 0, 0.82)
+        love.graphics.rectangle("fill", 0, 0, w, h)
+        love.graphics.setColor(Theme.text)
+        love.graphics.setFont(Theme.big)
+        local who = m.pending and m.pending.colour or m.chess.turn
+        love.graphics.printf((who == "w" and "WHITE" or "BLACK")
+            .. " - pass the mouse", 0, h / 2 - 60, w, "center")
+        love.graphics.setFont(Theme.font)
+        love.graphics.setColor(Theme.dim)
+        love.graphics.printf("Press to see your cards. The other player looks away.",
+            0, h / 2 - 10, w, "center")
+    elseif m.pending then
+        Hand.drawDraft(m.pending)
+    end
 end
 
 return App

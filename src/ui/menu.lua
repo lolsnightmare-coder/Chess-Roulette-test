@@ -25,8 +25,12 @@ local function build(w, h)
         w = 240, h = 46,
     }
     buttons[#buttons + 1] = {
-        kind = "start", x = math.floor(w / 2) - 140, y = 420,
+        kind = "start", x = math.floor(w / 2) - 140, y = 446,
         w = 280, h = 60,
+    }
+    buttons[#buttons + 1] = {
+        kind = "mode", x = math.floor(w / 2) - 120, y = 396,
+        w = 240, h = 40,
     }
 end
 
@@ -48,7 +52,7 @@ local function button(rect, label, active)
         rect.w, "center")
 end
 
-function Menu.draw(elo, cardsOn)
+function Menu.draw(elo, cardsOn, twoPlayer)
     local w, h = love.graphics.getDimensions()
     build(w, h)
 
@@ -69,6 +73,10 @@ function Menu.draw(elo, cardsOn)
             button(b, tostring(b.value), b.value == elo)
         elseif b.kind == "cards" then
             button(b, cardsOn and "Cards: ON" or "Cards: OFF", cardsOn)
+        elseif b.kind == "mode" then
+            button(b, twoPlayer and "Mode: 2 players" or "Mode: vs bot", true)
+        elseif b.kind == "load" then
+            button(b, "LOAD GAME", false)
         elseif b.kind == "start" then
             love.graphics.setColor(Theme.ability)
             love.graphics.rectangle("fill", b.x, b.y, b.w, b.h, 10)

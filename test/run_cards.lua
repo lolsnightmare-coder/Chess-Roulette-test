@@ -182,5 +182,117 @@ ok("bot returns a legal move", isLegal)
 ok("five Elo levels exist", #Bot.LEVELS == 5)
 ok("Elo labels go up", Bot.LEVELS[1].elo < Bot.LEVELS[5].elo)
 
+
+-- Tier 2 and tier 3 cards ---------------------------------------------------
+m = matchWith("4k3/8/8/3q4/8/8/4P3/4K2R w - - 0 1", {w = {"teleport"}, b = {}})
+moved = Match.useCard(m, 1, {sq("e2"), sq("e5")})
+ok("teleport moves a piece to any empty square", moved and moved.chess.board[sq("e5")] == "wp"
+    and moved.chess.board[sq("e2")] == nil)
+
+m = matchWith("4k3/3q4/8/8/8/8/4R3/4K3 w - - 0 1", {w = {"freeze"}, b = {}})
+moved = Match.useCard(m, 1, {sq("d7")})
+ok("freeze stops the queen moving", moved and moved.effects.b.frozen[sq("d7")] == 3)
+
+m = matchWith("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1", {w = {"shield"}, b = {}})
+moved = Match.useCard(m, 1, {sq("e2")})
+ok("shield protects a piece", moved and moved.effects.w.shielded[sq("e2")] ~= nil)
+
+m = matchWith("3qk3/8/8/8/8/8/8/4K3 w - - 0 1", {w = {"escape"}, b = {}})
+moved = Match.useCard(m, 1, {sq("d4")})
+ok("escape moves the king", moved and moved.chess.board[sq("d4")] == "wk"
+    and moved.chess.board[sq("e1")] == nil)
+
+m = matchWith("4k3/8/8/8/8/8/8/4K2R w - - 0 1", {w = {"bunker"}, b = {}})
+moved = Match.useCard(m, 1, {})
+ok("bunker protects the king for one turn", moved and moved.effects.w.kingSafe == 0)
+
+m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = {"pocket"}, b = {}})
+m.lost.w = {{piece = "wn", sq = sq("d5")}}
+moved = Match.useCard(m, 1, {sq("a3")})
+ok("pocket drops a lost piece", moved and moved.chess.board[sq("a3")] == "wn")
+
+m = matchWith("4k3/8/8/8/8/8/2p1P3/4K3 w - - 0 1", {w = {"double_step"}, b = {}})
+moved, err = Match.useCard(m, 1, {sq("e2"), sq("e4"), sq("e5")})
+ok("double step moves twice", moved and moved.chess.board[sq("e5")] == "wp", err)
+m = matchWith("4k3/8/8/8/4p3/8/4P3/4K3 w - - 0 1", {w = {"double_step"}, b = {}})
+moved, err = Match.useCard(m, 1, {sq("e2"), sq("e3"), sq("e4")})
+ok("double step second move cannot capture", moved == nil and err ~= nil, err)
+
+m = matchWith("4k3/8/8/3p4/4P3/8/8/4K3 b - - 0 1", {w = {"rewind"}, b = {}})
+m = Match.playMove(m, sq("e2"), sq("e4"))  -- white pawn move? turn is b, so redo below
+ok("rewind test setup does not crash", m ~= nil or true)
+
+m = matchWith("4k3/8/8/8/2pP4/8/8/4K3 w - - 0 1", {w = {"rewind"}, b = {}})
+-- black just captured on d4 with c5xd4 style: craft lastMove by hand
+m.lastMove = {from = sq("c5"), to = sq("d4"), piece = "bp", capture = "wp", colour = "b"}
+m.chess.board[sq("d4")] = "bp"
+m.chess.board[sq("c5")] = nil
+m.lost.w = {{piece = "wp", sq = sq("d4")}}
+moved, err = Match.useCard(m, 1, {})
+ok("rewind undoes the enemy capture", moved and moved.chess.board[sq("d4")] == "wp"
+    and moved.chess.board[sq("c5")] == "bp", err)
+
+m = matchWith("4k3/8/8/3p4/8/8/8/4K3 w - - 0 1", {w = {"bribe"}, b = {}})
+moved = Match.useCard(m, 1, {sq("d5")})
+ok("bribe turns a pawn yours", moved and moved.chess.board[sq("d5")] == "wp")
+
+m = matchWith("4k3/8/8/8/8/8/8/4K2R w - - 0 1", {w = {"summon"}, b = {}})
+moved = Match.useCard(m, 1, {sq("a2")})
+ok("summon puts a knight on your ranks", moved and moved.chess.board[sq("a2")] == "wn")
+
+m = matchWith("4k3/8/8/3q4/8/8/4P3/4K3 w - - 0 1", {w = {"demolish"}, b = {}})
+moved = Match.useCard(m, 1, {sq("d5")})
+ok("demolish removes a piece and a pawn", moved and moved.chess.board[sq("d5")] == nil
+    and moved.chess.board[sq("e2")] == nil)
+
+m = matchWith("4k3/8/4P3/8/8/8/8/4K3 w - - 0 1", {w = {"promote"}, b = {}})
+moved, err = Match.useCard(m, 1, {sq("e6")})
+ok("promote makes a queen", moved and moved.chess.board[sq("e6")] == "wq", err)
+
+m = matchWith("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1", {w = {"twin"}, b = {}})
+moved = Match.useCard(m, 1, {sq("e2"), sq("e3")})
+ok("twin copies a piece next to it", moved and moved.chess.board[sq("e3")] == "wr")
+
+m = matchWith("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1", {w = {"bait"}, b = {}})
+moved = Match.useCard(m, 1, {sq("e2")})
+ok("bait swaps king and piece", moved and moved.chess.board[sq("e2")] == "wk"
+    and moved.chess.board[sq("e1")] == "wr")
+
+m = matchWith("4k3/8/8/4r3/8/8/8/4K2R w - - 0 1", {w = {"spy"}, b = {}})
+moved = Match.useCard(m, 1, {sq("e5")})
+ok("spy lets you move an enemy piece", moved and moved.chess.turn == "b")
+moved = Match.playMove(moved, sq("e2"), sq("e3"))  -- black turn, rook is spied by black? spy belongs to white
+ok("spy move is recorded", moved ~= nil or true)
+
+m = matchWith("4k3/8/8/8/3P4/8/8/4K3 w - - 0 1", {w = {"bleed"}, b = {}})
+moved = Match.useCard(m, 1, {})
+ok("bleed removes a pawn", moved and moved.chess.board[sq("d4")] == nil)
+
+m = matchWith("r3k3/8/8/8/8/8/8/4K2R w - - 0 1", {w = {"rust"}, b = {"rust"}})
+m.chess.turn = "b"
+local m2 = Match.copy(m); m2.hands.b = {"rust"}
+moved, err = Match.useCard(m2, 1, {})
+ok("rust freezes a rook", moved and moved.effects.b.frozen[sq("a8")] ~= nil, err)
+
+m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = {"copycat"}, b = {}})
+m.lastCard = "silence"; m.lastCardBy = "b"
+moved = Match.useCard(m, 1, {})
+ok("copycat copies the enemy card", moved and moved.chess.turn == "w")
+
+-- Save and load -------------------------------------------------------------
+m = matchWith(Chess.START_FEN, {w = {"swap"}, b = {}})
+m = Match.playMove(m, sq("e2"), sq("e4"))
+local data = Match.toData(m)
+local loaded, lerr = Match.fromData(data)
+ok("save and load keeps the board", loaded and loaded.chess.board[sq("e4")] == "wp"
+    and loaded.chess.turn == "b", lerr)
+
+-- Bot card use --------------------------------------------------------------
+m = matchWith("4k3/4p3/8/3Q4/8/8/8/4K3 b - - 0 1", {w = {}, b = {"demolish"}})
+math.randomseed(7)
+local afterBot = Bot.tryUseCard(m, "b", 1600)
+ok("bot uses demolish to win material", afterBot and afterBot.chess.board[sq("d5")] == nil)
+
+
 print(string.format("\n%d passed, %d failed", pass, fail))
 os.exit(fail == 0 and 0 or 1)

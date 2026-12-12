@@ -3,6 +3,8 @@
 -- This file has no love.* calls, so the terminal tests can run it.
 
 local Chess = require("src.chess")
+local Cards = require("src.cards")
+local Match = require("src.match")
 
 local Bot = {}
 
@@ -92,6 +94,11 @@ function Bot.chooseMove(chess, colour, moves, elo)
         end
     end
 
+    -- Try to use a card if the player has any.
+    -- The caller (Match) will handle the card use; here we just check if a card
+    -- would be better than a normal move.
+    -- For now, fall through to normal move selection.
+
     if math.random() < level.blunder then
         return moves[math.random(#moves)]
     end
@@ -110,6 +117,123 @@ function Bot.chooseMove(chess, colour, moves, elo)
         end
     end
     return bestMove
+end
+
+-- Try to use a card that wins material or saves the king.
+-- Returns a new match state if a card was used, else nil.
+-- It never reads the other player's hand. It only looks at its own hand.
+function Bot.tryUseCard(m, colour, elo)
+    local level = Bot.levelFor(elo)
+    if not m or m.chess.turn ~= colour or m.pending then return nil end
+    local ok = Match.canUseCards(m, colour)
+    if not ok then return nil end
+    -- Low levels use cards at random and rarely.
+    if elo <= 900 and math.random() > 0.35 then return nil end
+
+    local hand = m.hands[colour]
+    for i, id in ipairs(hand) do
+        local card = Cards.byId[id]
+        if card and card.apply then
+            local function try(sqs)
+                local nextState = Match.useCard(m, i, sqs)
+                return nextState
+            end
+            local function bestTarget(kind)
+                local foe = Chess.other(colour)
+                local bestSq, bestVal = nil, -1
+                for sq = 1, 64 do
+                    local sqs = {sq}
+                    -- only first target matters for these one-click cards
+                    local piece = m.chess.board[sq]
+                    if piece then
+                        local val = Bot.VALUE[Chess.typeOf(piece)] or 0
+                        if kind == "enemy" and Chess.colourOf(piece) == foe
+                            and Chess.typeOf(piece) ~= "k" and val > bestVal then
+                            bestVal, bestSq = val, sq
+                        end
+                        if kind == "own" and Chess.colourOf(piece) == colour
+                            and Chess.typeOf(piece) ~= "k" and val > bestVal then
+                            bestVal, bestSq = val, sq
+                        end
+                    end
+                end
+                return bestSq
+            end
+            local function firstEmpty()
+                for sq = 1, 64 do if not m.chess.board[sq] then return sq end end
+            end
+            local function kingAttacked()
+                local ksq = nil
+                for sq = 1, 64 do if m.chess.board[sq] == colour .. "k" then ksq = sq break end end
+                if not ksq then return false end
+                for sq2 = 1, 64 do
+                    local piece = m.chess.board[sq2]
+                    if piece and Chess.colourOf(piece) ~= colour then
+                        local scratch = Chess.clone(m.chess)
+                        scratch.turn = Chess.other(colour)
+                        for _, mv in ipairs(Chess.movesFrom(scratch, sq2)) do
+                            if mv.to == ksq then return true end
+                        end
+                    end
+                end
+                return false
+            end
+
+            if id == "demolish" then
+                local t = bestTarget("enemy")
+                if t then local ns = try({t}) if ns then return ns end end
+            elseif id == "bribe" then
+                for sq = 1, 64 do
+                    local piece = m.chess.board[sq]
+                    if piece and Chess.colourOf(piece) ~= colour and Chess.typeOf(piece) == "p" then
+                        local ns = try({sq}) if ns then return ns end
+                    end
+                end
+            elseif id == "escape" or id == "bunker" then
+                if kingAttacked() then
+                    if id == "bunker" then local ns = try({}) if ns then return ns end
+                    else local t = firstEmpty() if t then local ns = try({t}) if ns then return ns end end end
+                end
+            elseif id == "teleport" then
+                local from = bestTarget("own")
+                local to = firstEmpty()
+                if from and to then local ns = try({from, to}) if ns then return ns end end
+            elseif id == "swap" then
+                local mine, theirs = bestTarget("own"), bestTarget("enemy")
+                if mine and theirs then local ns = try({mine, theirs}) if ns then return ns end end
+            elseif id == "trade" then
+                -- trade a pawn for an equal or weaker enemy piece
+                for sq = 1, 64 do
+                    if m.chess.board[sq] == colour .. "p" then
+                        local t = bestTarget("enemy")
+                        if t then local ns = try({sq, t}) if ns then return ns end end
+                        break
+                    end
+                end
+            elseif id == "freeze" then
+                for sq = 1, 64 do
+                    local piece = m.chess.board[sq]
+                    if piece and Chess.typeOf(piece) == "q" and Chess.colourOf(piece) ~= colour then
+                        local ns = try({sq}) if ns then return ns end
+                    end
+                end
+            elseif id == "reinforce" then
+                for sq = 1, 64 do
+                    if m.chess.board[sq] == colour .. "p" then local ns = try({sq}) if ns then return ns end break end
+                end
+            elseif id == "silence" then
+                if elo >= 1200 then local ns = try({}) if ns then return ns end end
+            elseif id == "rewind" then
+                if m.lastMove and m.lastMove.colour ~= colour and m.lastMove.capture then
+                    local ns = try({}) if ns then return ns end
+                end
+            elseif card.type == Cards.CURSE then
+                -- Curses hurt the user. Use only at the lowest levels by mistake.
+                if elo <= 600 then local ns = try({}) if ns then return ns end end
+            end
+        end
+    end
+    return nil
 end
 
 return Bot

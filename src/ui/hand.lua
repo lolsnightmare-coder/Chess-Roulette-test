@@ -71,12 +71,19 @@ local function drawCardFace(rect, card, highlight)
     love.graphics.printf(card.desc, rect.x + 16, rect.y + 36, rect.w - 26)
 end
 
-function Hand.draw(m, highlight)
+function Hand.draw(m, highlight, colour, anim)
     local w, h = love.graphics.getDimensions()
     buildSlots(w, h)
+    colour = colour or "w"
+    local lift = anim and anim > 0 and (anim / 0.35) * 18 or 0
+    local mx, my = love.mouse.getPosition()
     for i = 1, 3 do
-        local rect = slots[i]
-        local card = Cards.byId[m.hands.w[i]]
+        local rect = {x = slots[i].x, y = slots[i].y + lift,
+                      w = slots[i].w, h = slots[i].h}
+        local hover = mx >= rect.x and mx <= rect.x + rect.w
+            and my >= rect.y and my <= rect.y + rect.h
+        if hover then rect.y = rect.y - 6 end
+        local card = Cards.byId[m.hands[colour][i]]
         if card then
             drawCardFace(rect, card, highlight == i)
         else

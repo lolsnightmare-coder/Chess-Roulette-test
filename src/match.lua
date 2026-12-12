@@ -29,6 +29,9 @@ local function newEffects()
         frozen = {},
         shielded = {},
         kingSafe = 0,
+        openBook = 0,     -- turns left with the hand open
+        skipNext = false, -- lose the next turn (Skip)
+        spy = nil,        -- square of an enemy piece you may move once (Spy)
     }
 end
 
@@ -45,6 +48,8 @@ function Match.new(opts)
         lost = {w = {}, b = {}},   -- pieces of that colour that were taken
         lastMoved = {},
         lastMove = nil,
+        history = {},   -- stack of prior boards for Rewind/save-free undo
+        prior = {},     -- full prior match snapshots for Rewind fallback
         lastCard = nil,
         lastCardBy = nil,
         pending = nil,             -- the open draw: {colour=, cards={ids}}
@@ -113,6 +118,16 @@ function Match.legalMoves(m)
     for _, move in ipairs(Chess.moves(m.chess)) do
         if Match.moveAllowed(m, move) then out[#out + 1] = move end
     end
+    -- Spy: the player to move may also move the spied enemy piece once.
+    local spySq = m.effects[m.chess.turn].spy
+    if spySq then
+        local scratch = Chess.clone(m.chess)
+        scratch.turn = m.chess.turn
+        for _, move in ipairs(Chess.movesFrom(scratch, spySq)) do
+            move.spy = true
+            if Match.moveAllowed(m, move) then out[#out + 1] = move end
+        end
+    end
     return out
 end
 
@@ -128,6 +143,7 @@ local function tickEffects(effects)
     if effects.narrow > 0 then effects.narrow = effects.narrow - 1 end
     if effects.silence > 0 then effects.silence = effects.silence - 1 end
     if effects.kingSafe > 0 then effects.kingSafe = effects.kingSafe - 1 end
+    if effects.openBook and effects.openBook > 0 then effects.openBook = effects.openBook - 1 end
     for sq, turns in pairs(effects.frozen) do
         if turns <= 1 then effects.frozen[sq] = nil
         else effects.frozen[sq] = turns - 1 end
@@ -138,9 +154,22 @@ local function tickEffects(effects)
     end
 end
 
+-- If the player to move must skip, pass the turn again. Recursive once.
+local function applySkip(m)
+    if m.chess.winner or m.pending then return m end
+    local toMove = m.chess.turn
+    if m.effects[toMove].skipNext then
+        m.effects[toMove].skipNext = false
+        m.chess.turn = Chess.other(toMove)
+        tickEffects(m.effects[toMove])
+    end
+    return m
+end
+
 function Match.finishTurn(m, colour, madeMove)
     if madeMove then clearMoveFlags(m.effects[colour]) end
     tickEffects(m.effects[colour])
+    m = applySkip(m)
     if m.cardsOn and not m.chess.winner and m.chess.fullmove >= m.nextDraw then
         m.nextDraw = m.nextDraw + Match.DRAW_EVERY
         if #m.hands.w < Match.MAX_HAND then m.queue[#m.queue + 1] = "w" end
@@ -165,11 +194,13 @@ function Match.playMove(m, from, to, promo)
 
     local colour = m.chess.turn
     local n = Match.copy(m)
+    n.prior[#n.prior + 1] = Match.copy(m)
     n.chess = Chess.applyMove(n.chess, chosen)
     if chosen.capture then
         n.lost[Chess.other(colour)][#n.lost[Chess.other(colour)] + 1] =
             {piece = chosen.capture, sq = chosen.to}
     end
+    if chosen.spy then n.effects[colour].spy = nil end
     n.lastMoved[colour] = chosen.to
     n.lastMove = {
         from = chosen.from, to = chosen.to, piece = chosen.piece,
@@ -199,6 +230,7 @@ function Match.useCard(m, index, squares)
     if not card.apply then return nil, "This card is not ready in this build." end
 
     local n = Match.copy(m)
+    n.prior[#n.prior + 1] = Match.copy(m)
     ok, why = Cards.checkTargets(n, colour, card, squares or {})
     if not ok then return nil, why end
     ok, why = card.apply(n, colour, squares or {})
@@ -230,6 +262,67 @@ end
 function Match.cardInfo(m, colour, index)
     local id = m.hands[colour][index]
     return id and Cards.byId[id] or nil
+end
+
+-- Save/load as a chunk of data (no love.* calls). UI writes it to disk.
+function Match.toData(m)
+    return {
+        fen = nil, -- replaced below
+        board = m.chess.board,
+        turn = m.chess.turn,
+        castling = m.chess.castling,
+        ep = m.chess.ep,
+        fullmove = m.chess.fullmove,
+        winner = m.chess.winner,
+        hands = m.hands,
+        effects = m.effects,
+        lost = m.lost,
+        lastMoved = m.lastMoved,
+        lastMove = m.lastMove,
+        lastCard = m.lastCard,
+        lastCardBy = m.lastCardBy,
+        queue = m.queue,
+        nextDraw = m.nextDraw,
+        cardsOn = m.cardsOn,
+        pendingColour = m.pending and m.pending.colour or nil,
+        pendingCards = m.pending and m.pending.cards or nil,
+    }
+end
+
+function Match.fromData(data)
+    if type(data) ~= "table" or type(data.board) ~= "table" then
+        return nil, "Bad save data."
+    end
+    local m = Match.new({cards = false})
+    m.chess.board = data.board
+    m.chess.turn = data.turn or "w"
+    m.chess.castling = data.castling or {wk=false,wq=false,bk=false,bq=false}
+    m.chess.ep = data.ep
+    m.chess.fullmove = data.fullmove or 1
+    m.chess.winner = data.winner
+    m.hands = data.hands or {w = {}, b = {}}
+    m.effects = data.effects or {w = newEffects(), b = newEffects()}
+    -- Fill any missing effect fields from older saves.
+    for _, c in ipairs({"w", "b"}) do
+        local fresh = newEffects()
+        for k, v in pairs(fresh) do
+            if m.effects[c][k] == nil then m.effects[c][k] = v end
+        end
+    end
+    m.lost = data.lost or {w = {}, b = {}}
+    m.lastMoved = data.lastMoved or {}
+    m.lastMove = data.lastMove
+    m.lastCard = data.lastCard
+    m.lastCardBy = data.lastCardBy
+    m.queue = data.queue or {}
+    m.nextDraw = data.nextDraw or Match.FIRST_DRAW_MOVE
+    m.cardsOn = data.cardsOn ~= false
+    if data.pendingColour and data.pendingCards then
+        m.pending = {colour = data.pendingColour, cards = data.pendingCards}
+    end
+    m.prior = {}
+    m.history = {}
+    return m
 end
 
 return Match

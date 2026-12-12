@@ -21,6 +21,36 @@ local function occupied(m, sq)
     return m.chess.board[sq] ~= nil
 end
 
+local function kingSquare(m, colour)
+    for sq = 1, 64 do
+        if m.chess.board[sq] == colour .. "k" then return sq end
+    end
+    return nil
+end
+
+local function squaresOf(m, colour, kind)
+    local out = {}
+    for sq = 1, 64 do
+        local piece = m.chess.board[sq]
+        if piece and Chess.colourOf(piece) == colour
+            and Chess.typeOf(piece) == kind then
+            out[#out + 1] = sq
+        end
+    end
+    return out
+end
+
+-- True when sq is on the owner's first two ranks.
+local function onHomeRanks(colour, sq)
+    local rank = Chess.rankOf(sq)
+    if colour == "w" then return rank <= 2 end
+    return rank >= 7
+end
+
+local function randomOf(list)
+    return list[math.random(#list)]
+end
+
 local list = {
     -- Tier 1 abilities ------------------------------------------------------
     {
@@ -175,71 +205,402 @@ local list = {
         end,
     },
 
-    -- Tier 2 and 3 are designed but not coded yet. They are not offered.
-    {id = "revenge", name = "Revenge", type = ABILITY, tier = 2,
-     desc = "Take the piece that took yours. You lose your turn.", targets = {}},
-    {id = "teleport", name = "Teleport", type = ABILITY, tier = 2,
-     desc = "Move one of your pieces to any empty square.",
-     targets = {"ownNonKing", "empty"}},
-    {id = "shield", name = "Shield", type = ABILITY, tier = 2,
-     desc = "One of your pieces cannot be captured for 3 turns.",
-     targets = {"ownNonKing"}},
-    {id = "double_step", name = "Double Step", type = ABILITY, tier = 2,
-     desc = "Move the same piece twice. The second move cannot capture.",
-     targets = {"ownPiece", "any", "empty"}},
-    {id = "freeze", name = "Freeze", type = ABILITY, tier = 2,
-     desc = "One enemy piece cannot move for 3 turns.",
-     targets = {"enemyNonKing"}},
-    {id = "escape", name = "Escape", type = ABILITY, tier = 2,
-     desc = "Move your king to any empty square.", targets = {"empty"}},
-    {id = "bunker", name = "Bunker", type = ABILITY, tier = 2,
-     desc = "Your king cannot be captured for 1 turn.", targets = {}},
-    {id = "rewind", name = "Rewind", type = ABILITY, tier = 2,
-     desc = "Undo the last enemy move.", targets = {}},
-    {id = "copycat", name = "Copycat", type = ABILITY, tier = 2,
-     desc = "Copy the last card the enemy used.", targets = {}},
-    {id = "pocket", name = "Pocket", type = ABILITY, tier = 2,
-     desc = "Drop a lost piece on your first two ranks.", targets = {"empty"}},
+    -- Tier 2 abilities ------------------------------------------------------
+    {
+        id = "revenge", name = "Revenge", type = ABILITY, tier = 2,
+        desc = "Take the piece that took your last piece. You lose your turn.",
+        targets = {},
+        apply = function(m, colour, sqs)
+            local lost = m.lost[colour]
+            local last = lost[#lost]
+            if not last then return false, "You have lost no piece." end
+            local victim = m.chess.board[last.sq]
+            if not victim then return false, "No enemy piece is on that square." end
+            m.chess.board[last.sq] = last.piece
+            table.remove(m.lost[colour])
+            if Chess.typeOf(victim) == "k" then
+                m.chess.winner = colour
+            else
+                table.insert(m.lost[other(colour)], {piece = victim, sq = last.sq})
+            end
+            return true
+        end,
+    },
+    {
+        id = "teleport", name = "Teleport", type = ABILITY, tier = 2,
+        desc = "Move one of your pieces to any empty square.",
+        targets = {"ownNonKing", "empty"},
+        apply = function(m, colour, sqs)
+            local from, to = sqs[1], sqs[2]
+            m.chess.board[to] = m.chess.board[from]
+            m.chess.board[from] = nil
+            return true
+        end,
+    },
+    {
+        id = "shield", name = "Shield", type = ABILITY, tier = 2,
+        desc = "One of your pieces cannot be captured for 3 turns.",
+        targets = {"ownNonKing"},
+        apply = function(m, colour, sqs)
+            m.effects[colour].shielded[sqs[1]] = 3
+            return true
+        end,
+    },
+    {
+        id = "double_step", name = "Double Step", type = ABILITY, tier = 2,
+        desc = "Move the same piece twice. The second move cannot capture.",
+        targets = {"ownPiece", "any", "empty"},
+        apply = function(m, colour, sqs)
+            local from, via, to = sqs[1], sqs[2], sqs[3]
+            if from == via or via == to or from == to then
+                return false, "Each move must go to a new square."
+            end
+            -- Check moves on a scratch board so a bad second move changes nothing.
+            local scratch = {chess = Chess.clone(m.chess)}
+            scratch.chess.turn = colour
+            local first = Chess.findMove(scratch.chess, from, via)
+            if not first then return false, "The first move is illegal." end
+            if first.capture and Chess.typeOf(first.capture) == "k" then
+                return false, "Double Step cannot capture the king."
+            end
+            local nextChess = Chess.applyMove(scratch.chess, first)
+            nextChess.turn = colour
+            local second = Chess.findMove(nextChess, via, to)
+            if not second then return false, "The second move is illegal." end
+            if second.capture then return false, "The second move cannot capture." end
+            if first.capture then
+                local victimSq = via
+                if first.flag == "ep" then
+                    victimSq = Chess.sqIndex(Chess.fileOf(via), Chess.rankOf(from))
+                end
+                table.insert(m.lost[other(colour)],
+                    {piece = m.chess.board[victimSq], sq = victimSq})
+            end
+            m.chess.board = nextChess.board
+            m.chess.board[to] = m.chess.board[via]
+            m.chess.board[via] = nil
+            return true
+        end,
+    },
+    {
+        id = "freeze", name = "Freeze", type = ABILITY, tier = 2,
+        desc = "One enemy piece cannot move for 3 turns.",
+        targets = {"enemyNonKing"},
+        apply = function(m, colour, sqs)
+            m.effects[other(colour)].frozen[sqs[1]] = 3
+            return true
+        end,
+    },
+    {
+        id = "escape", name = "Escape", type = ABILITY, tier = 2,
+        desc = "Move your king to any empty square.",
+        targets = {"empty"},
+        apply = function(m, colour, sqs)
+            local from = kingSquare(m, colour)
+            if not from then return false, "Your king is not on the board." end
+            m.chess.board[sqs[1]] = colour .. "k"
+            m.chess.board[from] = nil
+            return true
+        end,
+    },
+    {
+        id = "bunker", name = "Bunker", type = ABILITY, tier = 2,
+        desc = "Your king cannot be captured for 1 turn.",
+        targets = {},
+        apply = function(m, colour, sqs)
+            m.effects[colour].kingSafe = 1
+            return true
+        end,
+    },
+    {
+        id = "rewind", name = "Rewind", type = ABILITY, tier = 2,
+        desc = "Undo the last enemy move and take the turn.",
+        targets = {},
+        apply = function(m, colour, sqs)
+            local last = m.lastMove
+            if not last then return false, "There is no move to undo." end
+            if last.colour ~= other(colour) then
+                return false, "The last move was not the enemy's."
+            end
+            if last.capture and Chess.typeOf(last.capture) == "k" then
+                return false, "You cannot rewind a king capture."
+            end
+            m.chess.board[last.from] = last.piece
+            if last.capture then
+                local victimSq = last.to
+                if m.chess.ep == last.to then
+                    victimSq = Chess.sqIndex(Chess.fileOf(last.to), Chess.rankOf(last.from))
+                end
+                m.chess.board[victimSq] = last.capture
+                local list = m.lost[colour]
+                for i = #list, 1, -1 do
+                    if list[i].sq == victimSq and list[i].piece == last.capture then
+                        table.remove(list, i)
+                        break
+                    end
+                end
+            else
+                m.chess.board[last.to] = nil
+            end
+            m.lastMove = nil
+            m.lastMoved[other(colour)] = nil
+            m.chess.turn = colour
+            return true
+        end,
+    },
+    {
+        id = "copycat", name = "Copycat", type = ABILITY, tier = 2, free = true,
+        desc = "Copy the last card the enemy used. You still move.",
+        targets = {},
+        apply = function(m, colour, sqs)
+            if not m.lastCardBy or m.lastCardBy == colour then
+                return false, "The enemy must use a card first."
+            end
+            if #m.hands[colour] < 3 then
+                m.hands[colour][#m.hands[colour] + 1] = m.lastCard
+                m.lastCardBy = colour
+            end
+            return true
+        end,
+    },
+    {
+        id = "pocket", name = "Pocket", type = ABILITY, tier = 2,
+        desc = "Drop a lost piece on any empty square.",
+        targets = {"empty"},
+        apply = function(m, colour, sqs)
+            local lost = m.lost[colour]
+            local last = lost[#lost]
+            if not last then return false, "You have no lost piece." end
+            m.chess.board[sqs[1]] = last.piece
+            table.remove(lost)
+            return true
+        end,
+    },
 
-    {id = "rust", name = "Rust", type = CURSE, tier = 2,
-     desc = "One of your rooks cannot move for 3 turns.", targets = {}},
-    {id = "meltdown", name = "Meltdown", type = CURSE, tier = 2,
-     desc = "One of your knights cannot move for 3 turns.", targets = {}},
-    {id = "open_book", name = "Open Book", type = CURSE, tier = 2,
-     desc = "The enemy sees your hand for one turn.", targets = {}},
-    {id = "frozen_king", name = "Frozen King", type = CURSE, tier = 2,
-     desc = "Your king cannot move for 2 turns.", targets = {}},
-    {id = "blind_spot", name = "Blind Spot", type = CURSE, tier = 2,
-     desc = "One of your pieces is hidden and frozen for 3 turns.", targets = {}},
+    -- Tier 2 curses ---------------------------------------------------------
+    {
+        id = "rust", name = "Rust", type = CURSE, tier = 2,
+        desc = "One of your rooks cannot move for 3 turns.",
+        targets = {},
+        apply = function(m, colour, sqs)
+            local sqs2 = squaresOf(m, colour, "r")
+            if #sqs2 == 0 then return false, "You have no rooks." end
+            m.effects[colour].frozen[randomOf(sqs2)] = 3
+            return true
+        end,
+    },
+    {
+        id = "meltdown", name = "Meltdown", type = CURSE, tier = 2,
+        desc = "One of your knights cannot move for 3 turns.",
+        targets = {},
+        apply = function(m, colour, sqs)
+            local sqs2 = squaresOf(m, colour, "n")
+            if #sqs2 == 0 then return false, "You have no knights." end
+            m.effects[colour].frozen[randomOf(sqs2)] = 3
+            return true
+        end,
+    },
+    {
+        id = "open_book", name = "Open Book", type = CURSE, tier = 2,
+        desc = "The enemy sees your hand for one turn.",
+        targets = {},
+        apply = function(m, colour, sqs)
+            m.effects[colour].openBook = 1
+            return true
+        end,
+    },
+    {
+        id = "frozen_king", name = "Frozen King", type = CURSE, tier = 2,
+        desc = "Your king cannot move for 2 turns.",
+        targets = {},
+        apply = function(m, colour, sqs)
+            local ksq = kingSquare(m, colour)
+            if not ksq then return false, "Your king is not on the board." end
+            m.effects[colour].frozen[ksq] = 2
+            return true
+        end,
+    },
+    {
+        id = "blind_spot", name = "Blind Spot", type = CURSE, tier = 2,
+        desc = "One of your pieces is hidden and frozen for 3 turns.",
+        targets = {},
+        apply = function(m, colour, sqs)
+            local list = {}
+            for sq = 1, 64 do
+                local piece = m.chess.board[sq]
+                if piece and Chess.colourOf(piece) == colour
+                    and Chess.typeOf(piece) ~= "k" then
+                    list[#list + 1] = sq
+                end
+            end
+            if #list == 0 then return false, "You have no pieces to hide." end
+            m.effects[colour].frozen[randomOf(list)] = 3
+            return true
+        end,
+    },
 
-    {id = "spy", name = "Spy", type = ABILITY, tier = 3,
-     desc = "Use one enemy piece for one move.", targets = {}},
-    {id = "bribe", name = "Bribe", type = ABILITY, tier = 3,
-     desc = "One enemy pawn becomes your pawn.", targets = {"enemyNonKing"}},
-    {id = "summon", name = "Summon", type = ABILITY, tier = 3,
-     desc = "Put a new knight on your first two ranks.", targets = {"empty"}},
-    {id = "demolish", name = "Demolish", type = ABILITY, tier = 3,
-     desc = "Remove an enemy piece. You lose a pawn.", targets = {"enemyNonKing"}},
-    {id = "promote", name = "Promote", type = ABILITY, tier = 3,
-     desc = "Promote a pawn on the fifth rank or higher.", targets = {"ownPawn"}},
-    {id = "twin", name = "Twin", type = ABILITY, tier = 3,
-     desc = "Copy one of your pieces next to it.", targets = {"ownNonKing", "empty"}},
-    {id = "bait", name = "Bait", type = ABILITY, tier = 3,
-     desc = "Swap the squares of your king and another piece.",
-     targets = {"ownNonKing"}},
+    -- Tier 3 abilities ------------------------------------------------------
+    {
+        id = "spy", name = "Spy", type = ABILITY, tier = 3,
+        desc = "Use one enemy piece for one move.",
+        targets = {"enemyNonKing"},
+        -- Sets effects[colour].spy = sq. Match lets that one piece move as
+        -- if it were yours for one move. See match.lua.
+        apply = function(m, colour, sqs)
+            m.effects[colour].spy = sqs[1]
+            return true
+        end,
+    },
+    {
+        id = "bribe", name = "Bribe", type = ABILITY, tier = 3,
+        desc = "One enemy pawn becomes your pawn.",
+        targets = {"enemyPawn"},
+        apply = function(m, colour, sqs)
+            m.chess.board[sqs[1]] = colour .. "p"
+            return true
+        end,
+    },
+    {
+        id = "summon", name = "Summon", type = ABILITY, tier = 3,
+        desc = "Put a new knight on your first two ranks.",
+        targets = {"emptyHome"},
+        apply = function(m, colour, sqs)
+            if not onHomeRanks(colour, sqs[1]) then
+                return false, "Pick a square on your first two ranks."
+            end
+            m.chess.board[sqs[1]] = colour .. "n"
+            return true
+        end,
+    },
+    {
+        id = "demolish", name = "Demolish", type = ABILITY, tier = 3,
+        desc = "Remove an enemy piece. You lose a pawn.",
+        targets = {"enemyNonKing"},
+        apply = function(m, colour, sqs)
+            local pawns = squaresOf(m, colour, "p")
+            if #pawns == 0 then return false, "You have no pawn to lose." end
+            local victim = m.chess.board[sqs[1]]
+            m.chess.board[sqs[1]] = nil
+            table.insert(m.lost[other(colour)], {piece = victim, sq = sqs[1]})
+            local pawnSq = pawns[1]
+            table.insert(m.lost[colour],
+                {piece = m.chess.board[pawnSq], sq = pawnSq})
+            m.chess.board[pawnSq] = nil
+            return true
+        end,
+    },
+    {
+        id = "promote", name = "Promote", type = ABILITY, tier = 3,
+        desc = "Promote a pawn on the fifth rank or higher to a queen.",
+        targets = {"ownPawnHigh"},
+        apply = function(m, colour, sqs)
+            m.chess.board[sqs[1]] = colour .. "q"
+            return true
+        end,
+    },
+    {
+        id = "twin", name = "Twin", type = ABILITY, tier = 3,
+        desc = "Copy one of your pieces next to it.",
+        targets = {"ownNonKing", "emptyNext"},
+        apply = function(m, colour, sqs)
+            local from, to = sqs[1], sqs[2]
+            local df = math.abs(Chess.fileOf(from) - Chess.fileOf(to))
+            local dr = math.abs(Chess.rankOf(from) - Chess.rankOf(to))
+            if math.max(df, dr) ~= 1 then
+                return false, "Pick an empty square next to the piece."
+            end
+            m.chess.board[to] = m.chess.board[from]
+            return true
+        end,
+    },
+    {
+        id = "bait", name = "Bait", type = ABILITY, tier = 3,
+        desc = "Swap the squares of your king and another piece.",
+        targets = {"ownNonKing"},
+        apply = function(m, colour, sqs)
+            local ksq = kingSquare(m, colour)
+            if not ksq then return false, "Your king is not on the board." end
+            m.chess.board[ksq], m.chess.board[sqs[1]] =
+                m.chess.board[sqs[1]], m.chess.board[ksq]
+            return true
+        end,
+    },
 
-    {id = "skip", name = "Skip", type = CURSE, tier = 3,
-     desc = "You lose your next turn.", targets = {}},
-    {id = "mute", name = "Mute", type = CURSE, tier = 3,
-     desc = "You cannot use cards for 3 turns.", targets = {}},
-    {id = "bleed", name = "Bleed", type = CURSE, tier = 3,
-     desc = "Lose one of your pawns.", targets = {}},
-    {id = "shuffle", name = "Shuffle", type = CURSE, tier = 3,
-     desc = "One of your pieces jumps to a random empty square.", targets = {}},
-    {id = "tax", name = "Tax", type = CURSE, tier = 3,
-     desc = "Lose one card from your hand at random.", targets = {}},
-    {id = "bounty", name = "Bounty", type = CURSE, tier = 3,
-     desc = "The enemy gets one free draw.", targets = {}},
+    -- Tier 3 curses ---------------------------------------------------------
+    {
+        id = "skip", name = "Skip", type = CURSE, tier = 3,
+        desc = "You lose your next turn.",
+        targets = {},
+        -- Sets effects[colour].skipNext. Match passes the turn. See match.lua.
+        apply = function(m, colour, sqs)
+            m.effects[colour].skipNext = true
+            return true
+        end,
+    },
+    {
+        id = "mute", name = "Mute", type = CURSE, tier = 3,
+        desc = "You cannot use cards for 3 turns.",
+        targets = {},
+        apply = function(m, colour, sqs)
+            m.effects[colour].silence = 3
+            return true
+        end,
+    },
+    {
+        id = "bleed", name = "Bleed", type = CURSE, tier = 3,
+        desc = "Lose one of your pawns.",
+        targets = {},
+        apply = function(m, colour, sqs)
+            local pawns = squaresOf(m, colour, "p")
+            if #pawns == 0 then return false, "You have no pawns." end
+            local pawnSq = pawns[1]
+            table.insert(m.lost[colour],
+                {piece = m.chess.board[pawnSq], sq = pawnSq})
+            m.chess.board[pawnSq] = nil
+            return true
+        end,
+    },
+    {
+        id = "shuffle", name = "Shuffle", type = CURSE, tier = 3,
+        desc = "One of your pieces jumps to a random empty square.",
+        targets = {},
+        apply = function(m, colour, sqs)
+            local list = {}
+            for sq = 1, 64 do
+                local piece = m.chess.board[sq]
+                if piece and Chess.colourOf(piece) == colour
+                    and Chess.typeOf(piece) ~= "k" then
+                    list[#list + 1] = sq
+                end
+            end
+            local empty = Cards.targetSquares(m, colour, "empty")
+            if #list == 0 or #empty == 0 then return false, "No piece can jump." end
+            local from = randomOf(list)
+            local to = randomOf(empty)
+            m.chess.board[to] = m.chess.board[from]
+            m.chess.board[from] = nil
+            return true
+        end,
+    },
+    {
+        id = "tax", name = "Tax", type = CURSE, tier = 3,
+        desc = "Lose one card from your hand at random.",
+        targets = {},
+        apply = function(m, colour, sqs)
+            if #m.hands[colour] == 0 then return false, "Your hand is empty." end
+            table.remove(m.hands[colour], math.random(#m.hands[colour]))
+            return true
+        end,
+    },
+    {
+        id = "bounty", name = "Bounty", type = CURSE, tier = 3,
+        desc = "The enemy gets one free draw.",
+        targets = {},
+        apply = function(m, colour, sqs)
+            m.queue[#m.queue + 1] = other(colour)
+            return true
+        end,
+    },
 }
 
 Cards.byId = {}
@@ -283,6 +644,22 @@ function Cards.targetSquares(m, colour, kind)
         elseif kind == "enemyNonKing" then
             ok = piece and Chess.colourOf(piece) == foe
                 and Chess.typeOf(piece) ~= "k"
+        elseif kind == "enemyPawn" then
+            ok = piece and Chess.colourOf(piece) == foe
+                and Chess.typeOf(piece) == "p"
+        elseif kind == "emptyHome" then
+            ok = piece == nil and onHomeRanks(colour, sq)
+        elseif kind == "ownPawnHigh" then
+            if colour == "w" then
+                ok = piece and Chess.colourOf(piece) == colour
+                    and Chess.typeOf(piece) == "p" and Chess.rankOf(sq) >= 5
+            else
+                ok = piece and Chess.colourOf(piece) == colour
+                    and Chess.typeOf(piece) == "p" and Chess.rankOf(sq) <= 4
+            end
+        elseif kind == "emptyNext" then
+            -- Any empty square; apply() checks it is next to the first pick.
+            ok = piece == nil
         end
         if ok then out[#out + 1] = sq end
     end
