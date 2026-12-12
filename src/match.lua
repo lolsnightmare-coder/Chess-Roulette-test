@@ -1,0 +1,235 @@
+-- Match state for Chess Roulette: board, hands, card effects and the clock.
+-- This file has no love.* calls, so the terminal tests can run it.
+
+local Chess = require("src.chess")
+local Cards = require("src.cards")
+
+local Match = {}
+
+Match.MAX_HAND = 3
+Match.DRAW_EVERY = 5
+Match.FIRST_DRAW_MOVE = 10
+
+local function deepCopy(value)
+    if type(value) ~= "table" then return value end
+    local copy = {}
+    for key, item in pairs(value) do
+        copy[key] = deepCopy(item)
+    end
+    return copy
+end
+
+local function newEffects()
+    return {
+        silence = 0,      -- turns left with no card use
+        pawnOnly = false, -- next move must be a pawn move
+        noCapture = false,
+        samePiece = nil,
+        narrow = 0,
+        frozen = {},
+        shielded = {},
+        kingSafe = 0,
+    }
+end
+
+function Match.copy(m)
+    return deepCopy(m)
+end
+
+function Match.new(opts)
+    opts = opts or {}
+    local m = {
+        chess = opts.fen and Chess.fromFen(opts.fen) or Chess.new(),
+        hands = {w = {}, b = {}},
+        effects = {w = newEffects(), b = newEffects()},
+        lost = {w = {}, b = {}},   -- pieces of that colour that were taken
+        lastMoved = {},
+        lastMove = nil,
+        lastCard = nil,
+        lastCardBy = nil,
+        pending = nil,             -- the open draw: {colour=, cards={ids}}
+        queue = {},
+        nextDraw = Match.FIRST_DRAW_MOVE,
+        cardsOn = opts.cards ~= false,
+        message = nil,
+    }
+    if m.cardsOn then
+        m.queue = {"w", "b"}       -- free first draw for both players
+        m = Match.nextDraft(m)
+    end
+    return m
+end
+
+-- Open the next draw in the queue. A full hand gets no draw.
+function Match.nextDraft(m)
+    m.pending = nil
+    if not m.cardsOn then return m end
+    while #m.queue > 0 do
+        local colour = table.remove(m.queue, 1)
+        if #m.hands[colour] < Match.MAX_HAND then
+            m.pending = {
+                colour = colour,
+                cards = Cards.offer(Cards.tierAtMove(m.chess.fullmove)),
+            }
+            return m
+        end
+    end
+    return m
+end
+
+function Match.result(m)
+    return Chess.result(m.chess)
+end
+
+function Match.moveAllowed(m, move)
+    local colour = Chess.colourOf(move.piece)
+    local mine = m.effects[colour]
+    local foe = m.effects[Chess.other(colour)]
+
+    if mine.frozen[move.from] and mine.frozen[move.from] > 0 then
+        return false
+    end
+    if move.capture then
+        if Chess.typeOf(move.capture) == "k" and foe.kingSafe > 0 then
+            return false
+        end
+        if foe.shielded[move.to] and foe.shielded[move.to] > 0 then
+            return false
+        end
+        if mine.noCapture then return false end
+    end
+    if mine.pawnOnly and Chess.typeOf(move.piece) ~= "p" then return false end
+    if mine.samePiece and move.from ~= mine.samePiece then return false end
+    if mine.narrow > 0 then
+        local file = Chess.fileOf(move.to)
+        if file == 1 or file == 8 then return false end
+    end
+    return true
+end
+
+function Match.legalMoves(m)
+    local out = {}
+    if m.chess.winner or m.pending then return out end
+    for _, move in ipairs(Chess.moves(m.chess)) do
+        if Match.moveAllowed(m, move) then out[#out + 1] = move end
+    end
+    return out
+end
+
+-- A "next move" curse stops after the player makes a real move.
+local function clearMoveFlags(effects)
+    effects.pawnOnly = false
+    effects.noCapture = false
+    effects.samePiece = nil
+end
+
+-- Timers count down at the end of each turn of the owner.
+local function tickEffects(effects)
+    if effects.narrow > 0 then effects.narrow = effects.narrow - 1 end
+    if effects.silence > 0 then effects.silence = effects.silence - 1 end
+    if effects.kingSafe > 0 then effects.kingSafe = effects.kingSafe - 1 end
+    for sq, turns in pairs(effects.frozen) do
+        if turns <= 1 then effects.frozen[sq] = nil
+        else effects.frozen[sq] = turns - 1 end
+    end
+    for sq, turns in pairs(effects.shielded) do
+        if turns <= 1 then effects.shielded[sq] = nil
+        else effects.shielded[sq] = turns - 1 end
+    end
+end
+
+function Match.finishTurn(m, colour, madeMove)
+    if madeMove then clearMoveFlags(m.effects[colour]) end
+    tickEffects(m.effects[colour])
+    if m.cardsOn and not m.chess.winner and m.chess.fullmove >= m.nextDraw then
+        m.nextDraw = m.nextDraw + Match.DRAW_EVERY
+        if #m.hands.w < Match.MAX_HAND then m.queue[#m.queue + 1] = "w" end
+        if #m.hands.b < Match.MAX_HAND then m.queue[#m.queue + 1] = "b" end
+    end
+    return Match.nextDraft(m)
+end
+
+-- Play a normal chess move. An illegal move is refused and the state is kept.
+function Match.playMove(m, from, to, promo)
+    if m.chess.winner then return nil, "The game is over." end
+    if m.pending then return nil, "Pick a card first." end
+    local chosen
+    for _, move in ipairs(Match.legalMoves(m)) do
+        if move.from == from and move.to == to
+            and (not promo or move.promo == promo) then
+            chosen = move
+            break
+        end
+    end
+    if not chosen then return nil, "Illegal move." end
+
+    local colour = m.chess.turn
+    local n = Match.copy(m)
+    n.chess = Chess.applyMove(n.chess, chosen)
+    if chosen.capture then
+        n.lost[Chess.other(colour)][#n.lost[Chess.other(colour)] + 1] =
+            {piece = chosen.capture, sq = chosen.to}
+    end
+    n.lastMoved[colour] = chosen.to
+    n.lastMove = {
+        from = chosen.from, to = chosen.to, piece = chosen.piece,
+        capture = chosen.capture, colour = colour,
+    }
+    n.message = nil
+    return Match.finishTurn(n, colour, true)
+end
+
+function Match.canUseCards(m, colour)
+    if m.pending then return false, "Pick a card first." end
+    if m.effects[colour].silence > 0 then
+        return false, "You are silenced."
+    end
+    return true
+end
+
+-- Use a card from your hand. squares are the board clicks the card needs.
+function Match.useCard(m, index, squares)
+    local colour = m.chess.turn
+    if m.chess.winner then return nil, "The game is over." end
+    local ok, why = Match.canUseCards(m, colour)
+    if not ok then return nil, why end
+    local id = m.hands[colour][index]
+    if not id then return nil, "There is no card there." end
+    local card = Cards.byId[id]
+    if not card.apply then return nil, "This card is not ready in this build." end
+
+    local n = Match.copy(m)
+    ok, why = Cards.checkTargets(n, colour, card, squares or {})
+    if not ok then return nil, why end
+    ok, why = card.apply(n, colour, squares or {})
+    if not ok then return nil, why end
+
+    table.remove(n.hands[colour], index)
+    n.lastCard, n.lastCardBy = id, colour
+    n.message = card.name
+    if card.free then return n end
+    -- A card that costs the turn passes the turn, but it is not a chess move.
+    n.chess.turn = Chess.other(colour)
+    return Match.finishTurn(n, colour, false)
+end
+
+function Match.pickDraft(m, index)
+    if not m.pending then return nil, "There is no draw to pick." end
+    local n = Match.copy(m)
+    local id = n.pending.cards[index]
+    if not id then return nil, "There is no card there." end
+    local colour = n.pending.colour
+    if #n.hands[colour] < Match.MAX_HAND then
+        n.hands[colour][#n.hands[colour] + 1] = id
+    end
+    n.pending = nil
+    return Match.nextDraft(n)
+end
+
+-- Card text for the hand, used by the screen.
+function Match.cardInfo(m, colour, index)
+    local id = m.hands[colour][index]
+    return id and Cards.byId[id] or nil
+end
+
+return Match
