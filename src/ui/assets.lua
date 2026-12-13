@@ -3,15 +3,16 @@
 local Assets = {}
 
 local PIECE_ORDER = {"p", "r", "n", "b", "q", "k"}
-local CELL = 32
+-- Each cell is 64 by 64 with the 52 pixel piece centred in it.
+local CELL = 64
 
 function Assets.load()
     Assets.pieces = {
-        w = love.graphics.newImage("assets/pieces/white.png"),
-        b = love.graphics.newImage("assets/pieces/black.png"),
+        w = love.graphics.newImage("assets/pieces/w.png"),
+        b = love.graphics.newImage("assets/pieces/b.png"),
     }
     for _, image in pairs(Assets.pieces) do
-        image:setFilter("nearest", "nearest")
+        image:setFilter("linear", "linear")
     end
 
     Assets.quads = {}
@@ -29,6 +30,13 @@ function Assets.load()
     }
 end
 
+function Assets.setVolume(volume)
+    if not Assets.sounds then return end
+    for _, sound in pairs(Assets.sounds) do
+        sound:setVolume(volume or 0.7)
+    end
+end
+
 function Assets.play(name, volume)
     local sound = Assets.sounds and Assets.sounds[name]
     if not sound then return end
@@ -44,6 +52,8 @@ function Assets.drawPiece(piece, x, y, size)
     local quad = Assets.quads and Assets.quads[kind]
     if not image or not quad then return end
     local scale = size / CELL
+    -- Start from full white, or the last box colour tints the picture.
+    love.graphics.setColor(1, 1, 1, 1)
     love.graphics.draw(image, quad, x, y, 0, scale, scale)
 end
 

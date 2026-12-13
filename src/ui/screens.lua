@@ -1,0 +1,448 @@
+-- Extra screens: profile, settings, achievements, card codex, campaign,
+-- puzzles, tutorial and the replay of the last game.
+
+local Theme = require("src.ui.theme")
+local Widgets = require("src.ui.widgets")
+local Cards = require("src.cards")
+local Profile = require("src.profile")
+local Achievements = require("src.achievements")
+local Campaign = require("src.campaign")
+local Puzzles = require("src.puzzles")
+local Replay = require("src.replay")
+local Settings = require("src.settings")
+
+local Screens = {}
+
+local buttons = {}
+
+local function begin()
+    buttons = {}
+end
+
+local function add(kind, value, x, y, w, h, label, active, style)
+    local rect = {x = x, y = y, w = w, h = h}
+    buttons[#buttons + 1] = {
+        kind = kind, value = value,
+        x = x, y = y, w = w, h = h,
+    }
+    if label then
+        Widgets.button(rect, label, active, style)
+    end
+    return rect
+end
+
+local function backButton()
+    add("back", nil, 24, 724, 120, 44, "BACK")
+end
+
+function Screens.hit(x, y)
+    for _, b in ipairs(buttons) do
+        if Widgets.contains(b, x, y) then return b end
+    end
+    return nil
+end
+
+local function header(title, subtitle)
+    local w = love.graphics.getWidth()
+    Widgets.label(title, 0, 24, w, "center", Theme.big)
+    if subtitle then
+        Widgets.small(subtitle, 0, 66, w, Theme.dim, "center")
+    end
+end
+
+-- Profile ---------------------------------------------------------------
+function Screens.profile(p)
+    begin()
+    local w = love.graphics.getWidth()
+    header("PROFILE", "Your record, rating and level.")
+
+    Widgets.panel({x = 60, y = 110, w = 380, h = 190})
+    Widgets.small("RATING", 84, 128)
+    Widgets.label(tostring(p.rating), 84, 150, 200, "left", Theme.huge,
+        Theme.gold)
+    Widgets.small("Best: " .. tostring(p.best), 84, 210, 300)
+    Widgets.small("Title: " .. Profile.title(p), 84, 238, 300, Theme.text)
+    Widgets.small("Level " .. tostring(p.level), 84, 262, 300)
+
+    Widgets.panel({x = 470, y = 110, w = 470, h = 190})
+    Widgets.small("GAMES", 494, 128, 120)
+    Widgets.label(tostring(p.games), 494, 148, 100, "left", Theme.big)
+    Widgets.small("WINS", 630, 128, 100)
+    Widgets.label(tostring(p.wins), 630, 148, 100, "left", Theme.big,
+        Theme.ability)
+    Widgets.small("LOSSES", 766, 128, 100)
+    Widgets.label(tostring(p.losses), 766, 148, 100, "left", Theme.big,
+        Theme.curse)
+    Widgets.small("DRAWS", 880, 128, 80)
+    Widgets.label(tostring(p.draws), 880, 148, 80, "left", Theme.big)
+
+    local rate = math.floor(Profile.winRate(p) * 100 + 0.5)
+    Widgets.small("Win rate: " .. rate .. "%", 494, 214, 200)
+    Widgets.small("Win streak now: " .. p.streak, 494, 240, 200)
+    Widgets.small("Best win streak: " .. p.bestStreak, 494, 266, 200)
+
+    -- XP bar to the next title.
+    local cur = Profile.levelFor(p.xp)
+    local nxt = Profile.TITLES[cur + 1]
+    local frac = 0
+    if nxt then
+        local base = Profile.TITLES[cur].xp
+        frac = (p.xp - base) / (nxt.xp - base)
+    else
+        frac = 1
+    end
+    Widgets.small("XP " .. p.xp .. (nxt and (" / " .. nxt.xp) or ""),
+        60, 330, 400)
+    Widgets.bar({x = 60, y = 356, w = 880, h = 16}, frac, Theme.blue)
+
+    Widgets.panel({x = 60, y = 400, w = 280, h = 130})
+    Widgets.small("ACHIEVEMENTS", 84, 418)
+    Widgets.label(Achievements.count(p) .. " / " .. Achievements.total(),
+        84, 440, 220, "left", Theme.mid)
+
+    Widgets.panel({x = 360, y = 400, w = 280, h = 130})
+    Widgets.small("PUZZLES", 384, 418)
+    Widgets.label(Puzzles.solvedCount(p) .. " / " .. #Puzzles.list,
+        384, 440, 220, "left", Theme.mid)
+
+    Widgets.panel({x = 660, y = 400, w = 280, h = 130})
+    Widgets.small("CAMPAIGN", 684, 418)
+    Widgets.label(Campaign.best(p) .. " / " .. Campaign.count(),
+        684, 440, 220, "left", Theme.mid)
+
+    Widgets.panel({x = 60, y = 560, w = 880, h = 120})
+    Widgets.small("Totals", 84, 578)
+    Widgets.small("Chess moves: " .. p.movesPlayed, 84, 604, 380)
+    Widgets.small("Cards used: " .. p.cardsUsed, 84, 630, 380)
+    Widgets.small("Kings taken: " .. p.kingsTaken, 84, 656, 380)
+    Widgets.small("Next title: " .. (nxt and nxt.name or "none"),
+        500, 604, 380)
+    Widgets.small("XP to next: " .. Profile.xpToNext(p), 500, 630, 380)
+
+    backButton()
+end
+
+-- Settings --------------------------------------------------------------
+local function settingsRow(key, label, y, valueText, active)
+    Widgets.small(label, 80, y + 12, 420)
+    add("setting", key, 620, y, 300, 42, valueText, active)
+end
+
+function Screens.settings(s)
+    begin()
+    local w = love.graphics.getWidth()
+    header("SETTINGS", "Sound, look and play options.")
+
+    Widgets.panel({x = 60, y = 105, w = 880, h = 570})
+    local y = 125
+    settingsRow("volume", "Sound volume", y,
+        string.format("%d%%", math.floor(s.volume * 100 + 0.5)))
+    y = y + 56
+    settingsRow("music", "Music volume", y,
+        string.format("%d%%", math.floor(s.music * 100 + 0.5)))
+    y = y + 56
+    settingsRow("animations", "Card animations", y,
+        s.animations and "ON" or "OFF", s.animations)
+    y = y + 56
+    settingsRow("showHints", "Show move dots", y,
+        s.showHints and "ON" or "OFF", s.showHints)
+    y = y + 56
+    settingsRow("showCoords", "Show board letters", y,
+        s.showCoords and "ON" or "OFF", s.showCoords)
+    y = y + 56
+    settingsRow("autoSave", "Save profile at once", y,
+        s.autoSave and "ON" or "OFF", s.autoSave)
+    y = y + 56
+    settingsRow("fastBot", "Fast bot moves", y,
+        s.fastBot and "ON" or "OFF", s.fastBot)
+    y = y + 56
+
+    Widgets.small("Board theme: " .. Settings.themeName(s), 80, y + 12, 420)
+    add("theme", -1, 620, y, 60, 42, "<")
+    add("theme", 1, 740, y, 60, 42, ">")
+    y = y + 56
+
+    Widgets.small("Click a row to change it. Changes save at once.",
+        80, y + 8, 700, Theme.faint)
+
+    backButton()
+end
+
+-- Achievements ----------------------------------------------------------
+function Screens.achievements(p)
+    begin()
+    header("ACHIEVEMENTS",
+        Achievements.count(p) .. " of " .. Achievements.total() .. " done.")
+    local colW = 430
+    for i, def in ipairs(Achievements.list) do
+        local col = (i - 1) % 2
+        local row = math.floor((i - 1) / 2)
+        local x = 60 + col * (colW + 20)
+        local y = 108 + row * 48
+        local done = p.achievements[def.id]
+        love.graphics.setColor(done and Theme.ability or Theme.panel)
+        love.graphics.rectangle("fill", x, y, colW, 42, 6)
+        love.graphics.setColor(done and Theme.text or Theme.dim)
+        love.graphics.setFont(Theme.small)
+        love.graphics.print((done and "[x] " or "[ ] ") .. def.name,
+            x + 10, y + 5)
+        Widgets.tiny(def.desc, x + 10, y + 23, colW - 20,
+            done and Theme.dim or Theme.faint)
+    end
+    backButton()
+end
+
+-- Card codex ------------------------------------------------------------
+local CODEX_PER_PAGE = 21
+
+function Screens.codex(page)
+    begin()
+    page = page or 1
+    local total = #Cards.all
+    local maxPage = math.max(1, math.ceil(total / CODEX_PER_PAGE))
+    if page > maxPage then page = maxPage end
+    if page < 1 then page = 1 end
+
+    header("CARD CODEX",
+        total .. " cards. Card tier 1 opens at move 6, tier 2 at 20, tier 3 at 32.")
+
+    local first = (page - 1) * CODEX_PER_PAGE + 1
+    local last = math.min(total, first + CODEX_PER_PAGE - 1)
+    local idx = 0
+    for i = first, last do
+        local card = Cards.all[i]
+        local col = idx % 3
+        local row = math.floor(idx / 3)
+        local x = 30 + col * 318
+        local y = 108 + row * 78
+        idx = idx + 1
+        love.graphics.setColor(Theme.panel)
+        love.graphics.rectangle("fill", x, y, 306, 70, 8)
+        love.graphics.setColor(Theme.cardColour(card))
+        love.graphics.rectangle("fill", x, y, 6, 70, 3)
+        Widgets.small(card.name, x + 14, y + 5, 200, Theme.text)
+        Widgets.tiny("tier " .. card.tier .. " - " .. card.type,
+            x + 180, y + 7, 116, Theme.faint)
+        Widgets.tiny(card.desc, x + 14, y + 25, 286, Theme.dim)
+        if card.free then
+            Widgets.tiny("free", x + 252, y + 52, 44, Theme.gold)
+        end
+    end
+
+    add("codepage", page - 1, 340, 724, 120, 44, "<", false)
+    Widgets.small("Page " .. page .. " of " .. maxPage, 480, 736, 100,
+        Theme.dim, "center")
+    add("codepage", page + 1, 600, 724, 120, 44, ">", false)
+    add("back", nil, 24, 724, 120, 44, "BACK")
+    return maxPage
+end
+
+-- Campaign --------------------------------------------------------------
+local function stagesWon(p)
+    local n = 0
+    for i = 1, Campaign.count() do
+        if Campaign.status(p, i) == "won" then n = n + 1 end
+    end
+    return n
+end
+
+local function stateWord(status)
+    if status == "won" then return "WON", Theme.ability end
+    if status == "open" then return "OPEN", Theme.brass end
+    return "LOCKED", Theme.faint
+end
+
+function Screens.campaign(p)
+    begin()
+    header("CAMPAIGN", stagesWon(p) .. " of " .. Campaign.count()
+        .. " stages won. Cards start at stage 3.")
+
+    for i, stage in ipairs(Campaign.STAGES) do
+        local y = 104 + (i - 1) * 70
+        local status = Campaign.status(p, i)
+        local colour = Theme.panel
+        if status == "won" then colour = {0.15, 0.30, 0.18}
+        elseif status == "open" then colour = {0.18, 0.24, 0.34} end
+        love.graphics.setColor(colour)
+        love.graphics.rectangle("fill", 50, y, 900, 60, 8)
+
+        -- The open stage gets a brass edge, so it is the first row you see.
+        if status == "open" then
+            love.graphics.setColor(Theme.brass)
+            love.graphics.rectangle("fill", 50, y + 8, 4, 44, 2)
+        end
+
+        Widgets.label(tostring(stage.index), 68, y + 11, 40, "left",
+            Theme.mid, status == "locked" and Theme.faint or Theme.gold)
+        Widgets.small(stage.name, 116, y + 7, 300,
+            status == "locked" and Theme.faint or Theme.text)
+        Widgets.tiny(stage.text, 116, y + 30, 500, Theme.dim)
+        Widgets.tiny("Elo " .. stage.elo, 640, y + 9, 100, Theme.dim)
+        Widgets.tiny(stage.cards and "cards" or "no cards", 640, y + 29,
+            100, Theme.faint)
+
+        local word, wordColour = stateWord(status)
+        Widgets.tiny(word, 744, y + 23, 84, wordColour, "right")
+
+        local label = "PLAY"
+        if status == "won" then label = "REPLAY"
+        elseif status == "locked" then label = "LOCKED" end
+        add("stage", i, 840, y + 9, 96, 42, label, status == "open",
+            status == "open" and "primary" or nil)
+    end
+    backButton()
+end
+
+-- Puzzles ---------------------------------------------------------------
+function Screens.puzzles(p)
+    begin()
+    header("PUZZLES", Puzzles.solvedCount(p) .. " of " .. #Puzzles.list
+        .. " solved. Take the enemy king in one move.")
+    for i, puzzle in ipairs(Puzzles.list) do
+        local y = 110 + (i - 1) * 82
+        local solved = Puzzles.solved(p, puzzle.id)
+        love.graphics.setColor(solved and {0.15, 0.30, 0.18} or Theme.panel)
+        love.graphics.rectangle("fill", 60, y, 880, 68, 8)
+        Widgets.small((solved and "[x] " or "[ ] ") .. puzzle.name,
+            84, y + 6, 300, solved and Theme.ability or Theme.text)
+        Widgets.tiny(puzzle.piece .. " - " .. puzzle.hint,
+            84, y + 28, 640, Theme.dim)
+        add("puzzle", puzzle.id, 820, y + 13, 100, 42,
+            solved and "AGAIN" or "PLAY", solved)
+    end
+    backButton()
+end
+
+-- Tutorial --------------------------------------------------------------
+Screens.TUTORIAL_PAGES = {
+    {
+        title = "The goal",
+        lines = {
+            "This is chess, but the game ends in one way:",
+            "take the enemy king.",
+            "",
+            "There is no check and no checkmate. If a piece",
+            "can take the king, the game is over.",
+            "",
+            "Normal chess rules still apply for moves,",
+            "castling, en passant and promotion.",
+        },
+    },
+    {
+        title = "The cards",
+        lines = {
+            "Each player has a hand of up to three cards.",
+            "A card is an ability or a curse.",
+            "",
+            "You draw every five full moves. The first draw",
+            "is free at move 10. A draw shows three cards,",
+            "and you keep one.",
+            "",
+            "A card costs your turn, unless it says free.",
+        },
+    },
+    {
+        title = "The clock",
+        lines = {
+            "The clock is the move number.",
+            "",
+            "Move 6: tier 1 cards can appear.",
+            "Move 20: tier 2 cards can appear.",
+            "Move 32: tier 3 cards can appear.",
+            "",
+            "The game is a draw at move 200.",
+        },
+    },
+    {
+        title = "How to play",
+        lines = {
+            "Click a piece, then click a marked square.",
+            "Click a card to use it. Some cards ask for",
+            "one or two squares.",
+            "",
+            "R restarts, Esc goes back.",
+            "S saves, L loads.",
+            "P writes the PGN of the last game.",
+        },
+    },
+}
+
+function Screens.tutorial(page)
+    begin()
+    page = page or 1
+    if page < 1 then page = 1 end
+    if page > #Screens.TUTORIAL_PAGES then page = #Screens.TUTORIAL_PAGES end
+    local sheet = Screens.TUTORIAL_PAGES[page]
+
+    header("HOW TO PLAY", "Page " .. page .. " of " .. #Screens.TUTORIAL_PAGES)
+    Widgets.panel({x = 120, y = 120, w = 760, h = 520})
+    Widgets.label(sheet.title, 160, 150, 680, "center", Theme.mid,
+        Theme.gold)
+    for i, line in ipairs(sheet.lines) do
+        Widgets.small(line, 160, 210 + (i - 1) * 30, 680,
+            line == "" and Theme.faint or Theme.text)
+    end
+
+    -- One mark per page, so the reader can see how much is left.
+    local pages = #Screens.TUTORIAL_PAGES
+    local startX = 500 - (pages - 1) * 11
+    for i = 1, pages do
+        love.graphics.setColor(i == page and Theme.brass or Theme.line)
+        love.graphics.circle("fill", startX + (i - 1) * 22, 678, 5)
+    end
+
+    add("tutorial", page - 1, 320, 724, 140, 44, "PREV")
+    add("tutorial", page + 1, 540, 724, 140, 44, "NEXT")
+    add("back", nil, 24, 724, 120, 44, "BACK")
+end
+
+-- Replay ----------------------------------------------------------------
+local function count(n, word)
+    if n == 1 then return n .. " " .. word end
+    return n .. " " .. word .. "s"
+end
+
+function Screens.replay(r)
+    begin()
+    header("LAST GAME",
+        "Result " .. Replay.resultString(r) .. " - "
+        .. count(Replay.countMoves(r), "move") .. ", "
+        .. count(Replay.countCards(r), "card") .. ".")
+    Widgets.panel({x = 60, y = 105, w = 880, h = 560})
+
+    local moves = {}
+    for _, entry in ipairs(r.entries) do
+        if entry.kind == "move" then
+            local prefix = ""
+            if entry.colour == "w" then
+                prefix = (entry.fullmove or "?") .. ". "
+            end
+            moves[#moves + 1] = prefix .. Replay.san(entry)
+        elseif entry.kind == "card" then
+            moves[#moves + 1] = "{" .. (entry.name or "card") .. "}"
+        end
+    end
+
+    if #moves == 0 then
+        Widgets.small("No moves yet. Play a game, then press V.",
+            84, 125, 700, Theme.dim)
+    end
+
+    local half = math.ceil(#moves / 2)
+    for i = 1, #moves do
+        local col = 0
+        local row = i
+        if i > half then col, row = 1, i - half end
+        local x = 84 + col * 430
+        local y = 125 + (row - 1) * 22
+        if y < 640 then
+            Widgets.tiny(moves[i], x, y, 400, Theme.text)
+        end
+    end
+
+    Widgets.small("Press P to save the PGN. Esc goes back.",
+        84, 632, 700, Theme.faint)
+    add("back", nil, 24, 724, 120, 44, "BACK")
+end
+
+return Screens

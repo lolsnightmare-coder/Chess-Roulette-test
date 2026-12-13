@@ -58,12 +58,42 @@ local function orderMoves(moves)
     return moves
 end
 
+-- Look at captures only, so the bot does not stop in the middle of a trade.
+function Bot.quiesce(s, colour, alpha, beta, depth)
+    if s.winner then
+        if s.winner == colour then return Bot.WIN - depth end
+        return -Bot.WIN + depth
+    end
+    local stand = Bot.evaluate(s, colour)
+    if depth <= 0 then return stand end
+    if stand >= beta then return beta end
+    if stand > alpha then alpha = stand end
+
+    local moves = {}
+    for _, move in ipairs(Chess.moves(s)) do
+        if move.capture then moves[#moves + 1] = move end
+    end
+    orderMoves(moves)
+    for _, move in ipairs(moves) do
+        local nextState = Chess.applyMove(s, move)
+        if nextState then
+            local score = -Bot.quiesce(nextState, Chess.other(colour),
+                -beta, -alpha, depth - 1)
+            if score >= beta then return score end
+            if score > alpha then alpha = score end
+        end
+    end
+    return alpha
+end
+
 function Bot.search(s, colour, depth, alpha, beta, ply)
     if s.winner then
         if s.winner == colour then return Bot.WIN - ply end
         return -Bot.WIN + ply
     end
-    if depth <= 0 then return Bot.evaluate(s, colour) end
+    if depth <= 0 then
+        return Bot.quiesce(s, colour, alpha, beta, 1)
+    end
     local moves = Chess.moves(s)
     if #moves == 0 then return Bot.evaluate(s, colour) end
     orderMoves(moves)
@@ -93,11 +123,6 @@ function Bot.chooseMove(chess, colour, moves, elo)
             return move
         end
     end
-
-    -- Try to use a card if the player has any.
-    -- The caller (Match) will handle the card use; here we just check if a card
-    -- would be better than a normal move.
-    -- For now, fall through to normal move selection.
 
     if math.random() < level.blunder then
         return moves[math.random(#moves)]

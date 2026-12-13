@@ -115,7 +115,7 @@ done
 | File | Job |
 |---|---|
 | `main.lua` | Boot file. Hands LÖVE callbacks to the screen. |
-| `conf.lua` | Window, title, modules, error hook. |
+| `conf.lua` | Window size and title. Keep it minimal for the browser build. |
 | `src/chess.lua` | Rules. No `love.*`. |
 | `src/cards.lua` | Card list, target rules, draw offers. No `love.*`. |
 | `src/match.lua` | One game: board, hands, effects, clock. No `love.*`. |
@@ -147,7 +147,9 @@ done
 
 ## Current state
 
-- All 39 cards are coded: 24 abilities and 15 curses, in 3 tiers.
+- All 53 cards are coded: 33 abilities and 20 curses, in 3 tiers.
+- The game also has a profile, rating, XP, 24 achievements, an 8-stage
+  campaign, 6 puzzles, a replay with PGN, hints, settings and 5 board themes.
 - The bot uses cards with simple rules (Bot.tryUseCard).
 - Two players can play on one screen with a pass-the-mouse reveal.
 - Save and load work (S / L, and a LOAD GAME button on the title screen).

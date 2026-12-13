@@ -1,6 +1,12 @@
--- Title screen: pick a bot level and start the game.
+-- Title screen: the club entrance. Start a game on the left, read your
+-- record on the right, reach the other screens from the row at the bottom.
 
 local Theme = require("src.ui.theme")
+local Widgets = require("src.ui.widgets")
+local Profile = require("src.profile")
+local Achievements = require("src.achievements")
+local Puzzles = require("src.puzzles")
+local Campaign = require("src.campaign")
 
 local Menu = {}
 
@@ -8,92 +14,109 @@ local buttons = {}
 
 local ELO = {600, 900, 1200, 1600, 2000}
 
-local function build(w, h)
+local PLAY = {x = 72, y = 248, w = 336, h = 64}
+local CAMPAIGN = {x = 72, y = 328, w = 162, h = 48}
+local PUZZLES = {x = 246, y = 328, w = 162, h = 48}
+local CARDS = {x = 72, y = 490, w = 162, h = 44}
+local MODE = {x = 246, y = 490, w = 162, h = 44}
+local LINKS = {
+    {"profile", "Profile"},
+    {"achievements", "Achievements"},
+    {"codex", "Card codex"},
+    {"settings", "Settings"},
+    {"tutorial", "How to play"},
+    {"load", "Load game"},
+}
+
+local function add(kind, value, rect)
+    buttons[#buttons + 1] = {
+        kind = kind, value = value,
+        x = rect.x, y = rect.y, w = rect.w, h = rect.h,
+    }
+end
+
+local function build()
     buttons = {}
-    local buttonW, buttonH, gap = 112, 54, 12
-    local total = #ELO * buttonW + (#ELO - 1) * gap
-    local x0 = math.floor((w - total) / 2)
+    add("play", true, PLAY)
+    add("campaign", true, CAMPAIGN)
+    add("puzzles", true, PUZZLES)
     for i, elo in ipairs(ELO) do
-        buttons[#buttons + 1] = {
-            kind = "elo", value = elo,
-            x = x0 + (i - 1) * (buttonW + gap), y = 260,
-            w = buttonW, h = buttonH,
-        }
+        add("elo", elo, {x = 72 + (i - 1) * 68, y = 426, w = 60, h = 40})
     end
-    buttons[#buttons + 1] = {
-        kind = "cards", x = math.floor(w / 2) - 120, y = 344,
-        w = 240, h = 46,
-    }
-    buttons[#buttons + 1] = {
-        kind = "start", x = math.floor(w / 2) - 140, y = 446,
-        w = 280, h = 60,
-    }
-    buttons[#buttons + 1] = {
-        kind = "mode", x = math.floor(w / 2) - 120, y = 396,
-        w = 240, h = 40,
-    }
-    buttons[#buttons + 1] = {
-        kind = "load", x = math.floor(w / 2) - 140, y = 518,
-        w = 280, h = 44,
-    }
+    add("cards", true, CARDS)
+    add("mode", true, MODE)
+    for i, link in ipairs(LINKS) do
+        add(link[1], true, {x = 72 + (i - 1) * 144, y = 714, w = 132, h = 42})
+    end
 end
 
 function Menu.hit(x, y)
     for _, b in ipairs(buttons) do
-        if x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h then
-            return b
-        end
+        if Widgets.contains(b, x, y) then return b end
     end
     return nil
 end
 
-local function button(rect, label, active)
-    love.graphics.setColor(active and Theme.select or Theme.panelLight)
-    love.graphics.rectangle("fill", rect.x, rect.y, rect.w, rect.h, 8)
-    love.graphics.setColor(Theme.text)
-    love.graphics.setFont(Theme.font)
-    love.graphics.printf(label, rect.x, rect.y + (rect.h - 24) / 2,
-        rect.w, "center")
+local function record(p)
+    local panel = {x = 568, y = 248, w = 360, h = 286}
+    Widgets.panel(panel, Theme.panel, Theme.line)
+
+    local x = panel.x + 26
+    Widgets.small("Rating", x, panel.y + 24, 200)
+    Widgets.label(tostring(p.rating), x, panel.y + 44, 200, "left",
+        Theme.huge, Theme.text)
+    Widgets.small(Profile.title(p), x + 130, panel.y + 76, 200)
+
+    Widgets.rule(x, panel.y + 118, panel.w - 52)
+
+    Widgets.small(string.format("%d wins, %d losses, %d draws",
+        p.wins, p.losses, p.draws), x, panel.y + 136, 300)
+
+    Widgets.small("Achievements " .. Achievements.count(p) .. " of "
+        .. Achievements.total(), x, panel.y + 172, 300)
+    Widgets.small("Puzzles " .. Puzzles.solvedCount(p) .. " of "
+        .. #Puzzles.list, x, panel.y + 198, 300)
+    Widgets.small("Campaign " .. Campaign.best(p) .. " of "
+        .. Campaign.count(), x, panel.y + 224, 300)
 end
 
-function Menu.draw(elo, cardsOn, twoPlayer)
+function Menu.draw(state)
     local w, h = love.graphics.getDimensions()
-    build(w, h)
+    build()
 
-    love.graphics.setColor(Theme.text)
-    love.graphics.setFont(Theme.big)
-    love.graphics.printf("CHESS ROULETTE", 0, 120, w, "center")
-    love.graphics.setFont(Theme.small)
-    love.graphics.setColor(Theme.dim)
-    love.graphics.printf("Normal chess. Hidden cards. Take the king.",
-        0, 172, w, "center")
+    Widgets.label("Chess Roulette", 68, 92, 460, "left", Theme.huge)
+    Widgets.rule(72, 176, 336, Theme.brassDark)
+    Widgets.small("Normal chess. Hidden cards. Take the king.",
+        72, 192, 400, Theme.dim)
 
-    love.graphics.setColor(Theme.text)
-    love.graphics.setFont(Theme.font)
-    love.graphics.printf("Bot level", 0, 218, w, "center")
+    Widgets.button(PLAY, "Play", false, "primary")
+    Widgets.button(CAMPAIGN, "Campaign", false)
+    Widgets.button(PUZZLES, "Puzzles", false)
 
+    Widgets.small("Bot level", 72, 404, 200)
     for _, b in ipairs(buttons) do
         if b.kind == "elo" then
-            button(b, tostring(b.value), b.value == elo)
-        elseif b.kind == "cards" then
-            button(b, cardsOn and "Cards: ON" or "Cards: OFF", cardsOn)
-        elseif b.kind == "mode" then
-            button(b, twoPlayer and "Mode: 2 players" or "Mode: vs bot", true)
-        elseif b.kind == "load" then
-            button(b, "LOAD GAME", false)
-        elseif b.kind == "start" then
-            love.graphics.setColor(Theme.ability)
-            love.graphics.rectangle("fill", b.x, b.y, b.w, b.h, 10)
-            love.graphics.setColor(Theme.text)
-            love.graphics.setFont(Theme.font)
-            love.graphics.printf("START GAME", b.x, b.y + 18, b.w, "center")
+            Widgets.button(b, tostring(b.value), b.value == state.elo)
         end
     end
 
-    love.graphics.setColor(Theme.dim)
-    love.graphics.setFont(Theme.small)
-    love.graphics.printf("You play White. R restarts. Esc quits.", 0, h - 46,
-        w, "center")
+    Widgets.button(CARDS, state.cardsOn and "Cards: on" or "Cards: off",
+        state.cardsOn)
+    Widgets.button(MODE, state.twoPlayer and "Two players" or "Against bot",
+        true)
+
+    Widgets.rule(72, 566, 336, Theme.line)
+    Widgets.small("Win by taking the king.", 72, 582, 340)
+    Widgets.small("A draw offers three cards every few moves.",
+        72, 606, 340)
+    Widgets.small("Your rating moves after each game.", 72, 630, 340)
+
+    if state.profile then record(state.profile) end
+
+    local first = #buttons - #LINKS + 1
+    for i, link in ipairs(LINKS) do
+        Widgets.button(buttons[first + i - 1], link[2], false)
+    end
 end
 
 return Menu

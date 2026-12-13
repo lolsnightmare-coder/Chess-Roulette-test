@@ -1,42 +1,21 @@
 -- Draws the player hand and the 3-card draw, and reports mouse hits.
+--
+-- The hand sits in the right column of the play screen, under the status.
+-- The draw takes the whole screen, because it is a decision that stops the
+-- game for a moment.
 
 local Cards = require("src.cards")
 local Theme = require("src.ui.theme")
+local Widgets = require("src.ui.widgets")
+local Board = require("src.ui.board")
 
 local Hand = {}
 
 local slots = {}
 local draftSlots = {}
 
-local function buildSlots(w, h)
-    local cardW, cardH, gap = 200, 78, 12
-    if cardW * 3 + gap * 2 > w - 20 then
-        cardW = math.floor((w - 20 - gap * 2) / 3)
-    end
-    local total = cardW * 3 + gap * 2
-    local x0 = math.floor((w - total) / 2)
-    local y0 = h - cardH - 12
-    slots = {}
-    for i = 1, 3 do
-        slots[i] = {x = x0 + (i - 1) * (cardW + gap), y = y0,
-                    w = cardW, h = cardH}
-    end
-end
-
-local function buildDraftSlots(w, h)
-    local cardW, cardH, gap = 240, 330, 16
-    if cardW * 3 + gap * 2 > w - 40 then
-        cardW = math.floor((w - 40 - gap * 2) / 3)
-    end
-    local total = cardW * 3 + gap * 2
-    local x0 = math.floor((w - total) / 2)
-    local y0 = math.floor((h - cardH) / 2) + 20
-    draftSlots = {}
-    for i = 1, 3 do
-        draftSlots[i] = {x = x0 + (i - 1) * (cardW + gap), y = y0,
-                         w = cardW, h = cardH}
-    end
-end
+local CARD_H = 74
+local CARD_GAP = 10
 
 local function inside(rect, x, y)
     return x >= rect.x and x <= rect.x + rect.w
@@ -57,42 +36,59 @@ function Hand.draftHit(x, y)
     return nil
 end
 
-local function drawCardFace(rect, card, highlight)
+local function drawCardFace(rect, card, highlight, tall)
     local colour = Theme.cardColour(card)
     love.graphics.setColor(highlight and Theme.panelLight or Theme.panel)
-    love.graphics.rectangle("fill", rect.x, rect.y, rect.w, rect.h, 7)
+    love.graphics.rectangle("fill", rect.x, rect.y, rect.w, rect.h, 8)
     love.graphics.setColor(colour)
-    love.graphics.rectangle("fill", rect.x, rect.y, 7, rect.h, 3)
+    love.graphics.rectangle("fill", rect.x, rect.y, 4, rect.h, 2)
+
     love.graphics.setColor(Theme.text)
     love.graphics.setFont(Theme.font)
-    love.graphics.print(card.name, rect.x + 16, rect.y + 9)
+    love.graphics.print(card.name, rect.x + 18, rect.y + 9)
+
     love.graphics.setColor(Theme.dim)
     love.graphics.setFont(Theme.small)
-    love.graphics.printf(card.desc, rect.x + 16, rect.y + 36, rect.w - 26)
+    love.graphics.printf(card.desc, rect.x + 18, rect.y + 34, rect.w - 32)
+
+    if tall then
+        love.graphics.setColor(colour)
+        love.graphics.setFont(Theme.tiny)
+        love.graphics.print(string.upper(card.type) .. " - TIER "
+            .. card.tier, rect.x + 18, rect.y + rect.h - 28)
+    end
 end
 
 function Hand.draw(m, highlight, colour, anim)
     local w, h = love.graphics.getDimensions()
-    buildSlots(w, h)
+    local side = Board.frame(w, h).side
     colour = colour or "w"
-    local lift = anim and anim > 0 and (anim / 0.35) * 18 or 0
+
+    slots = {}
+    local y0 = side.y + 128
+    for i = 1, 3 do
+        slots[i] = {x = side.x, y = y0 + (i - 1) * (CARD_H + CARD_GAP),
+                    w = side.w, h = CARD_H}
+    end
+
+    Widgets.small("Your hand", side.x, side.y + 100, side.w, Theme.faint)
+
+    local lift = anim and anim > 0 and (anim / 0.35) * 10 or 0
     local mx, my = love.mouse.getPosition()
     for i = 1, 3 do
         local rect = {x = slots[i].x, y = slots[i].y + lift,
                       w = slots[i].w, h = slots[i].h}
-        local hover = mx >= rect.x and mx <= rect.x + rect.w
-            and my >= rect.y and my <= rect.y + rect.h
-        if hover then rect.y = rect.y - 6 end
+        if inside(slots[i], mx, my) then rect.x = rect.x - 3 end
         local card = Cards.byId[m.hands[colour][i]]
         if card then
             drawCardFace(rect, card, highlight == i)
         else
             love.graphics.setColor(Theme.panel[1], Theme.panel[2],
-                Theme.panel[3], 0.5)
-            love.graphics.rectangle("fill", rect.x, rect.y, rect.w, rect.h, 7)
-            love.graphics.setColor(Theme.dim)
+                Theme.panel[3], 0.6)
+            love.graphics.rectangle("fill", rect.x, rect.y, rect.w, rect.h, 8)
+            love.graphics.setColor(Theme.faint)
             love.graphics.setFont(Theme.small)
-            love.graphics.printf("Empty slot", rect.x, rect.y + rect.h / 2 - 8,
+            love.graphics.printf("Empty slot", rect.x, rect.y + rect.h / 2 - 9,
                 rect.w, "center")
         end
     end
@@ -100,26 +96,40 @@ end
 
 function Hand.drawDraft(pending)
     local w, h = love.graphics.getDimensions()
-    buildDraftSlots(w, h)
-    love.graphics.setColor(0, 0, 0, 0.7)
+    local cardW, cardH, gap = 250, 152, 20
+    local total = cardW * 3 + gap * 2
+    local x0 = math.floor((w - total) / 2)
+    local y0 = math.floor((h - cardH) / 2) + 16
+
+    love.graphics.setColor(0, 0, 0, 0.78)
     love.graphics.rectangle("fill", 0, 0, w, h)
 
     love.graphics.setColor(Theme.text)
     love.graphics.setFont(Theme.big)
-    love.graphics.printf("Roulette draw - pick one card", 0, 46, w, "center")
+    love.graphics.printf("Pick one card", 0, y0 - 96, w, "center")
     love.graphics.setFont(Theme.small)
     love.graphics.setColor(Theme.dim)
-    love.graphics.printf("The other two cards are lost.", 0, 92, w, "center")
+    love.graphics.printf("The other two are lost.", 0, y0 - 52, w, "center")
 
+    draftSlots = {}
+    local mx, my = love.mouse.getPosition()
     for i = 1, 3 do
-        local rect = draftSlots[i]
+        draftSlots[i] = {x = x0 + (i - 1) * (cardW + gap), y = y0,
+                         w = cardW, h = cardH}
         local card = Cards.byId[pending.cards[i]]
         if card then
-            drawCardFace(rect, card, false)
-            love.graphics.setColor(Theme.cardColour(card))
-            love.graphics.setFont(Theme.small)
-            love.graphics.print(string.upper(card.type) .. " - TIER "
-                .. card.tier, rect.x + 16, rect.y + rect.h - 26)
+            local rect = draftSlots[i]
+            local lift = 0
+            if inside(rect, mx, my) then lift = 6 end
+            rect = {x = rect.x, y = rect.y - lift, w = rect.w, h = rect.h}
+            drawCardFace(rect, card, false, true)
+            if lift > 0 then
+                love.graphics.setColor(Theme.brass)
+                love.graphics.setLineWidth(2)
+                love.graphics.rectangle("line", rect.x + 1, rect.y + 1,
+                    rect.w - 2, rect.h - 2, 8)
+                love.graphics.setLineWidth(1)
+            end
         end
     end
 end

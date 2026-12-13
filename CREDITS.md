@@ -7,9 +7,12 @@ says where each file came from.
 
 | File | Source | Author | Licence |
 |---|---|---|---|
-| `assets/pieces/white.png` | OpenGameArt: "2d Chess" https://opengameart.org/content/2d-chess | Lyricsz | CC0 |
-| `assets/pieces/black.png` | Same pack | Lyricsz | CC0 |
-| `assets/pieces/outline.png` | Same pack, kept for future use | Lyricsz | CC0 |
+| `assets/pieces/w.png` | OpenGameArt: "Chess pieces and a board" https://opengameart.org/content/chess-pieces-and-a-board (piece set 2) | Drummyfish | CC0 |
+| `assets/pieces/b.png` | Same pack, same set | Drummyfish | CC0 |
+
+The two piece files are 384 by 64 strips. Each cell holds one 52 pixel
+piece, centred in a 64 pixel cell. The order is pawn, rook, knight, bishop,
+queen, king.
 
 ## Sounds
 
@@ -20,6 +23,14 @@ says where each file came from.
 | `assets/sounds/click.wav` | OpenGameArt: "Click" https://opengameart.org/content/click | qubodup | CC0 |
 | `assets/sounds/card.ogg` | OpenGameArt: "54 Casino sound effects" https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips (`card-slide-1.ogg`) | Kenney.nl | CC0 |
 | `assets/sounds/shuffle.ogg` | Same pack (`card-shuffle.ogg`) | Kenney.nl | CC0 |
+
+## Fonts
+
+| File | Source | Author | Licence |
+|---|---|---|---|
+| `assets/fonts/PlayfairDisplay.ttf` | Google Fonts: "Playfair Display" https://fonts.google.com/specimen/Playfair+Display | Claus Eggers S\u00f8rensen | SIL Open Font License 1.1 |
+
+The licence text is in `assets/fonts/OFL.txt`.
 
 ## Code
 

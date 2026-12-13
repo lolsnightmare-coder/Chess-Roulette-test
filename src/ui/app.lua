@@ -1,4 +1,5 @@
--- The game screen: input, bot turns, card use and drawing.
+-- The game screen and the screen router.
+-- This file connects the data modules to the pictures on screen.
 
 local Chess = require("src.chess")
 local Cards = require("src.cards")
@@ -9,6 +10,15 @@ local Assets = require("src.ui.assets")
 local Board = require("src.ui.board")
 local Hand = require("src.ui.hand")
 local Menu = require("src.ui.menu")
+local Screens = require("src.ui.screens")
+local Widgets = require("src.ui.widgets")
+local Profile = require("src.profile")
+local Settings = require("src.settings")
+local Achievements = require("src.achievements")
+local Replay = require("src.replay")
+local Campaign = require("src.campaign")
+local Puzzles = require("src.puzzles")
+local Hint = require("src.hint")
 
 local App = {}
 
@@ -17,17 +27,29 @@ local state = {
     elo = 1200,
     cardsOn = true,
     twoPlayer = false,
-    passStep = nil,    -- "show" = press to reveal the next player's hand
-    handAnim = 0,      -- seconds left of the hand draw animation
-    handAnimFrom = nil,
+    passStep = nil,      -- "show" = press to reveal the next player's hand
+    handAnim = 0,        -- seconds left of the hand draw animation
     game = nil,
     selected = nil,
-    cardStep = nil,   -- {index=, kinds=, squares={}}
+    cardStep = nil,      -- {index=, kinds=, squares={}}
     message = nil,
     messageTime = 0,
     botWait = 0,
+    playMode = "bot",    -- bot, two, campaign, puzzle
+    stageIndex = nil,
+    puzzleId = nil,
+    settings = Settings.new(),
+    profile = Profile.new(),
+    replay = nil,
+    stats = nil,
+    finished = false,
+    toasts = {},
+    toastTime = 0,
+    codexPage = 1,
+    tutorialPage = 1,
 }
 
+-- Profiles and settings are small Lua tables in the save folder.
 local function dumpValue(v)
     local t = type(v)
     if t == "string" then return string.format("%q", v)
@@ -37,7 +59,7 @@ local function dumpValue(v)
         for k, val in pairs(v) do
             local key
             if type(k) == "number" then key = "[" .. k .. "]"
-            else key = k end
+            else key = "[" .. string.format("%q", k) .. "]" end
             parts[#parts + 1] = key .. " = " .. dumpValue(val)
         end
         return "{" .. table.concat(parts, ", ") .. "}"
@@ -45,10 +67,52 @@ local function dumpValue(v)
     return "nil"
 end
 
+local function writeData(name, data)
+    local ok = pcall(function()
+        love.filesystem.write(name, "return " .. dumpValue(data))
+    end)
+    return ok
+end
+
+local function readData(name)
+    local text
+    local ok = pcall(function() text = love.filesystem.read(name) end)
+    if not ok or not text then return nil end
+    local chunk = loadstring(text)
+    if not chunk then return nil end
+    local good, data = pcall(chunk)
+    if good and type(data) == "table" then return data end
+    return nil
+end
+
+local function saveProfile()
+    writeData("profile.lua", Profile.toData(state.profile))
+end
+
+local function saveSettings()
+    writeData("settings.lua", Settings.toData(state.settings))
+end
+
+local function toast(text)
+    state.toasts[#state.toasts + 1] = text
+    state.toastTime = 4
+end
+
 function App.load()
     Theme.load()
     Assets.load()
     math.randomseed(os.time())
+
+    state.settings = Settings.fromData(readData("settings.lua"))
+    state.profile = Profile.fromData(readData("profile.lua"))
+    state.elo = 1200
+    Assets.setVolume(state.settings.volume)
+end
+
+local function applyVolume()
+    if Assets.setVolume then
+        Assets.setVolume(state.settings.volume)
+    end
 end
 
 local function say(text)
@@ -56,43 +120,230 @@ local function say(text)
     state.messageTime = 2.6
 end
 
-local loadGame
-local function newGame()
-    state.game = Match.new({cards = state.cardsOn})
+local function newReplay(mode, stage, puzzle)
+    local blackName = "Bot " .. tostring(state.elo)
+    if mode == "campaign" and stage then
+        blackName = stage.name .. " (" .. stage.elo .. ")"
+    elseif mode == "puzzle" and puzzle then
+        blackName = "Puzzle: " .. puzzle.name
+    elseif mode == "two" then
+        blackName = "Player 2"
+    end
+    return Replay.new({
+        white = "You", black = blackName,
+        result = "*", date = os.date("%Y.%m.%d"),
+    })
+end
+
+local function startGame(mode, opts)
+    opts = opts or {}
+    state.playMode = mode
+    state.stageIndex = opts.stageIndex
+    state.puzzleId = opts.puzzleId
+    local cards = opts.cards
+    if cards == nil then
+        cards = state.cardsOn and mode ~= "puzzle"
+    end
+    state.game = Match.new({cards = cards, fen = opts.fen})
     state.selected = nil
     state.cardStep = nil
     state.passStep = nil
     state.handAnim = 0
-    state.botWait = 0.8
+    state.slide = nil
+    state.botWait = state.settings.fastBot and 0.2 or 0.8
+    state.finished = false
+    state.stats = {moves = 0, cards = 0, usedCurse = false}
+    state.playerColour = state.game.chess.turn
+    local stage, puzzle
+    if opts.stageIndex then stage = Campaign.stage(opts.stageIndex) end
+    if opts.puzzleId then puzzle = Puzzles.byId[opts.puzzleId] end
+    state.replay = newReplay(mode, stage, puzzle)
     state.screen = "play"
-    if state.twoPlayer and state.game.pending then
+    if mode == "two" and state.game.pending then
         state.passStep = "show"
+    end
+    applyVolume()
+end
+
+local function startBot()
+    startGame(state.twoPlayer and "two" or "bot", {
+        cards = state.cardsOn,
+    })
+end
+
+local function startCampaign(index)
+    local stage = Campaign.stage(index)
+    if not stage then return end
+    if Campaign.status(state.profile, index) == "locked" then
+        toast("Win the stage before this one first.")
+        return
+    end
+    startGame("campaign", {
+        stageIndex = index,
+        cards = stage.cards,
+        fen = nil,
+    })
+end
+
+local function startPuzzle(id)
+    local puzzle = Puzzles.byId[id]
+    if not puzzle then return end
+    startGame("puzzle", {
+        puzzleId = id,
+        cards = false,
+        fen = puzzle.fen,
+    })
+    say("Take the enemy king in one move.")
+end
+
+local function restart()
+    if state.playMode == "campaign" then
+        startCampaign(state.stageIndex)
+    elseif state.playMode == "puzzle" then
+        startPuzzle(state.puzzleId)
+    else
+        startBot()
     end
 end
 
-local function useCard(index, squares)
-    local nextState, err = Match.useCard(state.game, index, squares)
-    if nextState then
-        state.game = nextState
-        state.cardStep = nil
-        state.botWait = 0.8
-        Assets.play("card")
-        if nextState.message then say(nextState.message) end
-    else
-        say(err or "That card did not work.")
-    end
+local function backToMenu()
+    state.screen = "menu"
+    state.game = nil
+    state.selected = nil
+    state.cardStep = nil
+    state.passStep = nil
+    state.slide = nil
+    saveProfile()
 end
 
 local function handColour()
-    if state.twoPlayer then return state.game.chess.turn end
+    if state.playMode == "two" or state.playMode == "puzzle" then
+        return state.game.chess.turn
+    end
     return "w"
 end
 
 local function finishPending()
-    -- A draft was picked. In 2-player mode the next player must press
-    -- to see their hand. In bot mode play just continues.
-    if state.twoPlayer and state.game.pending then
+    if state.playMode == "two" and state.game.pending then
         state.passStep = "show"
+    end
+end
+
+-- Record one move in the replay and in the game stats.
+local function recordMove(before, after)
+    local lm = after.lastMove
+    if not lm then return end
+    Replay.addMove(state.replay, {
+        colour = lm.colour,
+        fullmove = before.chess.fullmove,
+        piece = Chess.typeOf(lm.piece),
+        from = lm.from, to = lm.to,
+        capture = lm.capture, promo = lm.promo,
+    })
+    state.stats.moves = state.stats.moves + 1
+end
+
+local function recordCard(before, after)
+    if not after.lastCard then return end
+    local card = Cards.byId[after.lastCard]
+    Replay.addCard(state.replay, after.lastCardBy,
+        card and card.name or after.lastCard)
+    state.stats.cards = state.stats.cards + 1
+    if card and card.type == Cards.CURSE then
+        state.stats.usedCurse = true
+    end
+end
+
+local function recordDraft(before, index)
+    if not before.pending then return end
+    local id = before.pending.cards[index]
+    if id then Replay.addDraft(state.replay, before.pending.colour, id) end
+end
+
+-- Work out the result and update the profile, campaign and puzzles once.
+local function finishIfOver()
+    if state.finished or not state.game then return end
+    local result = Chess.result(state.game.chess)
+    if not result then return end
+    state.finished = true
+
+    local replayResult = "*"
+    if result == "draw" then replayResult = "1/2-1/2"
+    elseif result == "w" then replayResult = "1-0"
+    else replayResult = "0-1" end
+    state.replay.meta.result = replayResult
+
+    local won = result == state.playerColour
+    if state.playMode ~= "two" then
+        local opponentElo = state.elo
+        if state.playMode == "campaign" then
+            local stage = Campaign.stage(state.stageIndex)
+            opponentElo = stage and stage.elo or state.elo
+        elseif state.playMode == "puzzle" then
+            opponentElo = state.profile.rating
+        end
+        local _, summary = Profile.finishGame(state.profile, {
+            result = result, colour = state.playerColour,
+            opponentElo = opponentElo,
+            moves = state.stats.moves, cardsUsed = state.stats.cards,
+            usedCurse = state.stats.usedCurse,
+        })
+        if summary.delta ~= 0 then
+            toast("Rating " .. (summary.delta > 0 and "+" or "")
+                .. summary.delta .. "  ->  " .. summary.rating)
+        end
+    else
+        -- Two-player games do not change the rating. The file keeps one record.
+        state.profile.games = state.profile.games + 1
+        if result == "draw" then state.profile.draws = state.profile.draws + 1 end
+    end
+
+    if state.playMode == "campaign" and won then
+        local reward = Campaign.complete(state.profile, state.stageIndex, true)
+        if reward > 0 then
+            Profile.addXp(state.profile, reward)
+            toast("Stage clear! +" .. reward .. " XP")
+        end
+    end
+
+    if state.playMode == "puzzle" and won then
+        if not Puzzles.solved(state.profile, state.puzzleId) then
+            Puzzles.markSolved(state.profile, state.puzzleId)
+            Profile.addXp(state.profile, 20)
+            toast("Puzzle solved! +20 XP")
+        end
+    end
+
+    local oldLevel = state.profile.level or 1
+    local unlocks = Achievements.check(state.profile)
+    state.profile.level = Profile.levelFor(state.profile.xp)
+    if state.profile.level > oldLevel then
+        state.profile.levelUp = true
+    end
+    for _, def in ipairs(unlocks) do
+        toast("Achievement: " .. def.name)
+    end
+    if state.profile.levelUp then
+        toast("New level: " .. Profile.title(state.profile))
+        state.profile.levelUp = false
+    end
+
+    saveProfile()
+end
+
+local function useCard(index, squares)
+    local before = state.game
+    local nextState, err = Match.useCard(before, index, squares)
+    if nextState then
+        state.game = nextState
+        state.cardStep = nil
+        state.botWait = state.settings.fastBot and 0.2 or 0.8
+        Assets.play("card", state.settings.volume)
+        recordCard(before, nextState)
+        if nextState.message then say(nextState.message) end
+        finishIfOver()
+    else
+        say(err or "That card did not work.")
     end
 end
 
@@ -117,7 +368,8 @@ local function addCardSquare(sq)
     local step = state.cardStep
     local kind = step.kinds[#step.squares + 1]
     local valid = false
-    for _, candidate in ipairs(Cards.targetSquares(state.game, handColour(), kind)) do
+    for _, candidate in ipairs(Cards.targetSquares(state.game,
+        handColour(), kind)) do
         if candidate == sq then valid = true break end
     end
     if not valid then
@@ -130,41 +382,88 @@ local function addCardSquare(sq)
     end
 end
 
-function App.mousepressed(x, y, button)
-    if button ~= 1 then return end
+local loadGame, saveGame
 
-    if state.screen == "menu" then
-        local hit = Menu.hit(x, y)
-        if not hit then return end
-        Assets.play("click")
-        if hit.kind == "elo" then
-            state.elo = hit.value
-        elseif hit.kind == "cards" then
-            state.cardsOn = not state.cardsOn
-        elseif hit.kind == "mode" then
-            state.twoPlayer = not state.twoPlayer
-        elseif hit.kind == "start" then
-            newGame()
-        elseif hit.kind == "load" then
-            loadGame()
-        end
-        return
+local function menuClick(hit)
+    Assets.play("click", state.settings.volume)
+    local kind = hit.kind
+    if kind == "elo" then
+        state.elo = hit.value
+    elseif kind == "cards" then
+        state.cardsOn = not state.cardsOn
+    elseif kind == "mode" then
+        state.twoPlayer = not state.twoPlayer
+    elseif kind == "play" then
+        startBot()
+    elseif kind == "campaign" then
+        state.screen = "campaign"
+    elseif kind == "puzzles" then
+        state.screen = "puzzles"
+    elseif kind == "profile" then
+        state.screen = "profile"
+    elseif kind == "achievements" then
+        state.screen = "achievements"
+    elseif kind == "codex" then
+        state.codexPage = 1
+        state.screen = "codex"
+    elseif kind == "settings" then
+        state.screen = "settings"
+    elseif kind == "tutorial" then
+        state.tutorialPage = 1
+        state.screen = "tutorial"
+    elseif kind == "load" then
+        loadGame()
     end
+end
 
+local function settingClick(hit)
+    Assets.play("click", state.settings.volume)
+    local s = state.settings
+    if hit.kind == "theme" then
+        if hit.value == 0 then
+            local name = Settings.themeName(s)
+            state.codexPage = 1
+            say("Board theme: " .. name)
+        else
+            Settings.cycleTheme(s, hit.value)
+        end
+    elseif hit.kind == "setting" then
+        local key = hit.value
+        if key == "volume" or key == "music" then
+            s[key] = math.floor(((s[key] + 0.1) % 1.0) * 10 + 0.5) / 10
+            if s[key] <= 0.1 then s[key] = 0 end
+        else
+            s[key] = not s[key]
+        end
+        applyVolume()
+    end
+    saveSettings()
+end
+
+local function playClick(x, y)
     local m = state.game
     if not m then return end
     if Chess.result(m.chess) then return end
 
+    if state.cardStep then
+        local sq = Board.squareAt(x, y)
+        if sq then addCardSquare(sq) end
+        return
+    end
+
     if m.pending then
         local index = Hand.draftHit(x, y)
         if index then
-            local nextState, err = Match.pickDraft(m, index)
+            local before = m
+            local nextState, err = Match.pickDraft(before, index)
             if nextState then
+                recordDraft(before, index)
                 state.game = nextState
-                Assets.play("shuffle")
-                state.botWait = 0.8
-                state.handAnim = 0.35
+                Assets.play("shuffle", state.settings.volume)
+                state.botWait = state.settings.fastBot and 0.2 or 0.8
+                state.handAnim = state.settings.animations and 0.35 or 0
                 finishPending()
+                finishIfOver()
             else
                 say(err)
             end
@@ -174,23 +473,18 @@ function App.mousepressed(x, y, button)
 
     if state.passStep == "show" then
         state.passStep = nil
-        Assets.play("click")
+        Assets.play("click", state.settings.volume)
         return
     end
 
-    if not state.twoPlayer and m.chess.turn ~= "w" then return end
+    if (state.playMode == "bot" or state.playMode == "campaign")
+        and m.chess.turn ~= "w" then return end
 
     local who = handColour()
     local cardIndex = Hand.hit(x, y, #m.hands[who])
     if cardIndex then
-        Assets.play("click")
+        Assets.play("click", state.settings.volume)
         startCard(cardIndex)
-        return
-    end
-
-    if state.cardStep then
-        local sq = Board.squareAt(x, y)
-        if sq then addCardSquare(sq) end
         return
     end
 
@@ -201,13 +495,24 @@ function App.mousepressed(x, y, button)
             state.selected = nil
             return
         end
-        local nextState, err = Match.playMove(m, state.selected, sq)
+        local before = m
+        local fromSq = state.selected
+        local nextState, err = Match.playMove(before, fromSq, sq)
         if nextState then
-            local captured = m.chess.board[sq] ~= nil
+            local captured = before.chess.board[sq] ~= nil
+            recordMove(before, nextState)
             state.game = nextState
+            if state.settings.animations then
+                state.slide = {from = fromSq, to = sq,
+                    piece = before.chess.board[fromSq],
+                    t = 0.14, duration = 0.14}
+            end
             state.selected = nil
-            state.botWait = 0.8
-            Assets.play(captured and "capture" or "move")
+            state.hintMark = nil
+            state.botWait = state.settings.fastBot and 0.2 or 0.8
+            Assets.play(captured and "capture" or "move",
+                state.settings.volume)
+            finishIfOver()
             return
         end
         if err then say(err) end
@@ -220,10 +525,87 @@ function App.mousepressed(x, y, button)
     end
 end
 
-local saveGame
+function App.mousepressed(x, y, button)
+    if button ~= 1 then return end
+
+    local screen = state.screen
+    if screen == "menu" then
+        local hit = Menu.hit(x, y)
+        if hit then menuClick(hit) end
+        return
+    end
+
+    if screen == "play" then
+        playClick(x, y)
+        return
+    end
+
+    if screen == "settings" then
+        local hit = Screens.hit(x, y)
+        if hit then settingClick(hit) end
+        return
+    end
+
+    if screen == "codex" then
+        local hit = Screens.hit(x, y)
+        if hit then
+            if hit.kind == "back" then backToMenu()
+            elseif hit.kind == "codepage" then
+                state.codexPage = state.codexPage + hit.value
+                if state.codexPage < 1 then state.codexPage = 1 end
+            end
+        end
+        return
+    end
+
+    if screen == "campaign" then
+        local hit = Screens.hit(x, y)
+        if hit then
+            if hit.kind == "back" then backToMenu()
+            elseif hit.kind == "stage" then startCampaign(hit.value) end
+        end
+        return
+    end
+
+    if screen == "puzzles" then
+        local hit = Screens.hit(x, y)
+        if hit then
+            if hit.kind == "back" then backToMenu()
+            elseif hit.kind == "puzzle" then startPuzzle(hit.value) end
+        end
+        return
+    end
+
+    if screen == "tutorial" then
+        local hit = Screens.hit(x, y)
+        if hit then
+            if hit.kind == "back" then backToMenu()
+            elseif hit.kind == "tutorial" then
+                state.tutorialPage = hit.value
+            end
+        end
+        return
+    end
+
+    -- Profile, achievements and replay have a back button only.
+    local hit = Screens.hit(x, y)
+    if hit and hit.kind == "back" then backToMenu() end
+end
+
+function App.wheelmoved(dx, dy)
+    if state.screen == "codex" then
+        state.codexPage = math.max(1, state.codexPage - dy)
+    end
+end
+
+-- Save and load a game in the middle of a match.
 saveGame = function()
+    if not state.game then return end
     local data = Match.toData(state.game)
     data.elo = state.elo
+    data.playMode = state.playMode
+    data.stageIndex = state.stageIndex
+    data.puzzleId = state.puzzleId
     local text = "return " .. dumpValue(data)
     love.filesystem.write("savegame.lua", text)
     say("Game saved.")
@@ -234,100 +616,172 @@ loadGame = function()
     if not text then say("No saved game.") return end
     local chunk = loadstring(text)
     if not chunk then say("Save file is bad.") return end
-    local data = chunk()
+    local ok, data = pcall(chunk)
+    if not ok or type(data) ~= "table" then say("Save file is bad.") return end
     local m, err = Match.fromData(data)
     if not m then say(err or "Load failed.") return end
     state.game = m
     state.elo = data.elo or 1200
     state.cardsOn = m.cardsOn
+    state.playMode = data.playMode or "bot"
+    state.stageIndex = data.stageIndex
+    state.puzzleId = data.puzzleId
     state.selected = nil
     state.cardStep = nil
+    state.finished = false
+    state.stats = {moves = 0, cards = 0, usedCurse = false}
+    state.playerColour = m.chess.turn
+    state.replay = newReplay(state.playMode, nil, nil)
     state.screen = "play"
     say("Game loaded.")
 end
 
-function App.keypressed(key)
-    if key == "escape" then
-        if state.cardStep then state.cardStep = nil say("Card use cancelled.") return end
-        love.event.quit()
-    end
-    if key == "r" then
-        if state.screen == "play" then newGame() end
-    end
-    if key == "s" and state.screen == "play" then saveGame() end
-    if key == "l" and state.screen == "play" then loadGame() end
+local function writePgn()
+    if not state.replay then return end
+    local ok = pcall(function()
+        love.filesystem.write("last_game.pgn", Replay.toPgn(state.replay))
+    end)
+    if ok then say("PGN saved as last_game.pgn.")
+    else say("Could not write the PGN.") end
 end
 
+function App.keypressed(key)
+    if key == "escape" then
+        if state.screen == "play" and state.cardStep then
+            state.cardStep = nil
+            say("Card use cancelled.")
+        elseif state.screen == "play" then
+            saveProfile()
+            state.screen = "menu"
+            state.game = nil
+        elseif state.screen == "menu" then
+            love.event.quit()
+        else
+            backToMenu()
+        end
+        return
+    end
+
+    if state.screen == "play" then
+        if key == "r" then restart() end
+        if key == "s" then saveGame() end
+        if key == "l" then loadGame() end
+        if key == "p" then writePgn() end
+        if key == "v" and state.finished then state.screen = "replay" end
+        if key == "h" and not state.finished then
+            local move = Hint.suggest(state.game)
+            if move then
+                state.hintMark = {move.from, move.to}
+                say("Hint: " .. (Hint.describe(move) or ""))
+            end
+        end
+    elseif state.screen == "replay" then
+        if key == "p" then writePgn() end
+    elseif state.screen == "codex" then
+        if key == "up" then state.codexPage = math.max(1, state.codexPage - 1) end
+        if key == "down" then state.codexPage = state.codexPage + 1 end
+    end
+end
+
+-- Bot -------------------------------------------------------------------
 local function botPick()
     local m = state.game
-    if m.chess.turn == "b" and not m.pending then
-        -- Bot cards: use a card when it wins material or saves the king.
-        local afterCard = Bot.tryUseCard(m, "b", state.elo)
-        if afterCard then
-            state.game = afterCard
-            Assets.play("card")
-            if afterCard.message then say(afterCard.message) end
+    if m.chess.turn ~= "b" or m.pending then return end
+    local afterCard = Bot.tryUseCard(m, "b", state.elo)
+    if afterCard then
+        recordCard(m, afterCard)
+        state.game = afterCard
+        Assets.play("card", state.settings.volume)
+        if afterCard.message then say(afterCard.message) end
+        finishIfOver()
+        return
+    end
+    local moves = Match.legalMoves(m)
+    local move = Bot.chooseMove(m.chess, "b", moves, state.elo)
+    if move then
+        local before = m
+        local nextState, err = Match.playMove(before, move.from, move.to, move.promo)
+        if nextState then
+            local captured = before.chess.board[move.to] ~= nil
+            recordMove(before, nextState)
+            Assets.play(captured and "capture" or "move",
+                state.settings.volume)
+            state.game = nextState
+            if state.settings.animations then
+                state.slide = {from = move.from, to = move.to,
+                    piece = before.chess.board[move.from],
+                    t = 0.14, duration = 0.14}
+            end
+            finishIfOver()
             return
         end
-        local moves = Match.legalMoves(m)
-        local move = Bot.chooseMove(m.chess, "b", moves, state.elo)
-        if move then
-            local nextState, err = Match.playMove(m, move.from, move.to, move.promo)
-            if nextState then
-                local captured = m.chess.board[move.to] ~= nil
-                Assets.play(captured and "capture" or "move")
-                state.game = nextState
-                return
-            end
-            if err then say(err) end
-        end
+        if err then say(err) end
     end
 end
 
 function App.update(dt)
+    if state.slide then
+        state.slide.t = state.slide.t - dt
+        if state.slide.t <= 0 then state.slide = nil end
+    end
     if state.handAnim > 0 then state.handAnim = state.handAnim - dt end
     if state.messageTime > 0 then
         state.messageTime = state.messageTime - dt
         if state.messageTime <= 0 then state.message = nil end
     end
+    if state.toastTime > 0 then
+        state.toastTime = state.toastTime - dt
+        if state.toastTime <= 0 then state.toasts = {} end
+    end
     if state.screen ~= "play" or not state.game then return end
     local m = state.game
+    finishIfOver()
     if Chess.result(m.chess) then return end
 
     if m.pending then
-        if m.pending.colour == "b" then
+        if (state.playMode == "bot" or state.playMode == "campaign")
+            and m.pending.colour == "b" then
             state.botWait = state.botWait - dt
             if state.botWait <= 0 then
-                local nextState = Match.pickDraft(m,
-                    math.random(#m.pending.cards))
-                if nextState then state.game = nextState end
-                state.botWait = 0.6
+                local before = m
+                local index = math.random(#m.pending.cards)
+                local nextState = Match.pickDraft(before, index)
+                if nextState then
+                    recordDraft(before, index)
+                    state.game = nextState
+                end
+                state.botWait = state.settings.fastBot and 0.2 or 0.6
             end
         end
         return
     end
 
     if state.passStep == "show" then return end
-    if not state.twoPlayer and m.chess.turn == "b" then
+    if (state.playMode == "bot" or state.playMode == "campaign")
+        and m.chess.turn == "b" then
         state.botWait = state.botWait - dt
         if state.botWait <= 0 then
             botPick()
-            state.botWait = 0.6
+            state.botWait = state.settings.fastBot and 0.2 or 0.6
         end
     end
 end
 
+-- Drawing ---------------------------------------------------------------
 local function statusLine(m)
     local result = Chess.result(m.chess)
     if result == "draw" then
         return "Draw at move " .. Chess.DRAW_MOVE .. ". Press R."
     elseif result then
+        if state.playMode ~= "two" and result == state.playerColour then
+            return "You win by king capture. Press R. V shows the replay."
+        end
         return (result == "w" and "White" or "Black")
-            .. " wins by king capture. Press R."
+            .. " wins by king capture. Press R. V shows the replay."
     elseif m.pending then
         return "Roulette draw for "
             .. (m.pending.colour == "w" and "you" or "the bot") .. "."
-    elseif state.twoPlayer then
+    elseif state.playMode == "two" then
         local who = m.chess.turn
         return (who == "w" and "White" or "Black") .. " to move. Move "
             .. m.chess.fullmove .. ". Cards held: " .. #m.hands[who]
@@ -339,48 +793,85 @@ local function statusLine(m)
     end
 end
 
-function App.draw()
-    love.graphics.clear(Theme.background)
-    if state.screen == "menu" then
-        Menu.draw(state.elo, state.cardsOn, state.twoPlayer)
-        return
+local function modeName()
+    if state.playMode == "campaign" then
+        local stage = Campaign.stage(state.stageIndex)
+        return "Campaign: " .. (stage and stage.name or "?")
+    elseif state.playMode == "puzzle" then
+        local puzzle = Puzzles.byId[state.puzzleId]
+        return "Puzzle: " .. (puzzle and puzzle.name or "?")
+    elseif state.playMode == "two" then
+        return "Two players"
     end
+    return "Bot " .. state.elo .. " Elo"
+end
+
+local function drawToasts()
+    if state.toastTime <= 0 or #state.toasts == 0 then return end
+    local w = love.graphics.getWidth()
+    for i, text in ipairs(state.toasts) do
+        local y = 56 + (i - 1) * 30
+        love.graphics.setColor(0, 0, 0, 0.55)
+        love.graphics.rectangle("fill", w / 2 - 220, y - 4, 440, 26, 6)
+        Widgets.small(text, w / 2 - 210, y, 420, Theme.gold, "center")
+    end
+end
+
+local function drawPlay()
     local m = state.game
     if not m then return end
 
-    love.graphics.setFont(Theme.font)
-    love.graphics.setColor(Theme.text)
-    love.graphics.print(statusLine(m), 24, 22)
+    local w, h = love.graphics.getDimensions()
+    local side = Board.frame(w, h).side
+
+    Widgets.small(modeName(), 28, 26, 520, Theme.brass)
+    local clock = ""
+    if m.cardsOn and type(m.nextDraw) == "number" then
+        clock = ". Next draw: move " .. m.nextDraw
+    end
+    Widgets.tiny("Cards: " .. (m.cardsOn and "on" or "off") .. clock,
+        w - 428, 27, 400, Theme.faint, "right")
+
+    Widgets.panel({x = side.x, y = side.y, w = side.w, h = 78},
+        Theme.panel, Theme.line)
+    Widgets.small(statusLine(m), side.x + 18, side.y + 14, side.w - 36,
+        Theme.text)
 
     if state.message then
-        love.graphics.setFont(Theme.small)
-        love.graphics.setColor(Theme.gold)
-        love.graphics.print(state.message, 24, 48)
+        Widgets.small(state.message, side.x, side.y + side.h - 84, side.w,
+            Theme.brass)
     end
 
-    love.graphics.setFont(Theme.small)
-    love.graphics.setColor(Theme.dim)
-    love.graphics.printf("Bot " .. state.elo .. " Elo. Cards: "
-        .. (state.cardsOn and "on" or "off") .. ". R restarts. S saves. L loads.",
-        -24, 22, love.graphics.getWidth() - 24, "right")
+    Widgets.tiny("R restarts. Esc opens the menu.",
+        side.x, side.y + side.h - 46, side.w)
+    Widgets.tiny("S saves. L loads. H hints.",
+        side.x, side.y + side.h - 28, side.w)
 
-    local marks = {}
-    if state.selected then
-        marks.hints = {}
+    local marks = {hints = {}}
+    if state.settings.showHints and state.selected then
         for _, move in ipairs(Match.legalMoves(m)) do
             if move.from == state.selected then
                 marks.hints[#marks.hints + 1] = move.to
             end
         end
     end
+    if m.lastMove then
+        marks.lastMove = {m.lastMove.from, m.lastMove.to}
+    end
     if state.cardStep then
         local step = state.cardStep
         marks.cardTargets = Cards.targetSquares(m, handColour(),
             step.kinds[#step.squares + 1])
     end
+    if state.hintMark then
+        marks.hintSquares = state.hintMark
+    end
 
-    Board.draw(m.chess, state.selected, marks)
-    Hand.draw(m, state.cardStep and state.cardStep.index, handColour(), state.handAnim)
+    Board.draw(m.chess, state.selected, marks, state.settings.theme,
+        state.settings.showCoords, state.slide)
+    Hand.draw(m, state.cardStep and state.cardStep.index, handColour(),
+        state.settings.animations and state.handAnim or 0)
+
     if state.passStep == "show" then
         local w, h = love.graphics.getDimensions()
         love.graphics.setColor(0, 0, 0, 0.82)
@@ -397,6 +888,38 @@ function App.draw()
     elseif m.pending then
         Hand.drawDraft(m.pending)
     end
+end
+
+function App.draw()
+    love.graphics.clear(Theme.background)
+    local screen = state.screen
+
+    if screen == "menu" then
+        Menu.draw(state)
+        drawToasts()
+        return
+    elseif screen == "profile" then
+        Screens.profile(state.profile)
+    elseif screen == "settings" then
+        Screens.settings(state.settings)
+    elseif screen == "achievements" then
+        Screens.achievements(state.profile)
+    elseif screen == "codex" then
+        local maxPage = Screens.codex(state.codexPage)
+        if state.codexPage > maxPage then state.codexPage = maxPage end
+    elseif screen == "campaign" then
+        Screens.campaign(state.profile)
+    elseif screen == "puzzles" then
+        Screens.puzzles(state.profile)
+    elseif screen == "tutorial" then
+        Screens.tutorial(state.tutorialPage)
+    elseif screen == "replay" then
+        Screens.replay(state.replay)
+    elseif screen == "play" then
+        drawPlay()
+    end
+    -- Toasts belong to the game. On a side screen they cover the title.
+    if screen == "menu" or screen == "play" then drawToasts() end
 end
 
 return App

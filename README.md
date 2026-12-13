@@ -1,146 +1,263 @@
 # Chess Roulette
 
-Chess Roulette is normal chess with hidden cards. You win by taking the
-enemy king. No check. No checkmate. Every 5 full moves, each player gets a
-card draw: 3 cards, pick 1. A card can break the normal chess rules.
+Chess Roulette is chess with hidden cards. You win by taking the enemy king.
+There is no check and no checkmate. If a piece can take the king, the game ends.
 
-This is a LÖVE 11.5 game. It is written in Lua.
+The game has a bot with five Elo levels, a two-player mode, a card system with
+53 cards, a campaign, six puzzles, achievements, a profile with a rating, a
+replay with PGN export, themes and a settings screen.
 
-## Run the game
+The code is split into small files. All the game logic is plain Lua, so the
+tests run without LÖVE. The pictures and sounds are CC0. See `CREDITS.md`.
 
-1. Install LÖVE 11.5 from https://love2d.org.
-2. Open a terminal in this folder.
-3. Run `love .`
+---
 
-You play White. The bot plays Black. Pick a bot level on the title screen.
+## 1. Install and run
 
-Controls:
+You need LÖVE 11.4 or 11.5.
 
-- Left click a piece, then left click a marked square. The small dots are
-  legal moves.
-- Left click a card in your hand to use it. Gold squares are valid targets.
-  Click each target. Escape cancels card targeting first, then quits.
-- R restarts. S saves. L loads.
+```
+love .
+```
 
-## Run the tests
-
-The rules have no `love.*` calls. They run in plain Lua 5.1:
+To run the tests you need Lua 5.1 (or LuaJIT):
 
 ```
 lua5.1 test/run_chess.lua
 lua5.1 test/run_cards.lua
+lua5.1 test/run_core.lua
 ```
 
-Both scripts print PASS or FAIL for each check and exit with code 1 on a
-failure.
+On the web (Cupid, love.js) the game runs as is. `conf.lua` is kept small on
+purpose: the browser reads it before every other file. Keep the window size
+at 1000x800 or lower so the canvas fits a screen.
 
-## The files
+---
 
-| File | What it does |
-|---|---|
-| `main.lua` | Boot file. It hands every LÖVE callback to the screen code. |
-| `conf.lua` | Window size, title and the modules the game needs. |
-| `src/chess.lua` | The chess rules. Board, moves, castling, en passant, promotion, king capture. |
-| `src/cards.lua` | The card list, card text, draw offers and card effects. |
-| `src/match.lua` | One game: board, hands, curses, card clock and turn order. |
-| `src/bot.lua` | The bot. 5 Elo levels. Search depth and blunder chance set the strength. |
-| `src/ui/theme.lua` | Colours and fonts. |
-| `src/ui/assets.lua` | Loads the piece pictures and the sounds. |
-| `src/ui/board.lua` | Draws the board and turns a click into a square number. |
-| `src/ui/hand.lua` | Draws your hand and the 3-card draw. |
-| `src/ui/menu.lua` | Title screen: bot level, cards on or off, start. |
-| `src/ui/app.lua` | Game screen: input, bot turns, card use, status text. |
-| `DESIGN.md` | The design notes: rules, 39 cards, tiers, bot table, time estimate. |
+## 2. How to play
 
-## How the code works
+1. Click one of your pieces.
+2. Small dots show the squares it can move to.
+3. Click a dot to move.
 
-### Squares
+White moves first. The game ends when a king is taken. The game is a draw at
+move 200.
 
-The board is a list of 64 squares. Square 1 is a1. Square 64 is h8. A piece
-is a two-letter word: `wp` is a white pawn, `bk` is a black king. An empty
-square is `nil`.
+### Controls
 
-`src/chess.lua` makes moves in two ways:
+| Key | What it does |
+| --- | --- |
+| Mouse | Pick pieces, cards and buttons |
+| R | Restart the same game |
+| Esc | Cancel a card, or go back to the menu |
+| S | Save the game |
+| L | Load the game |
+| H | Ask for a hint (the square lights up blue) |
+| P | Write the last game to `last_game.pgn` |
+| V | Show the replay after a game |
+| Wheel | Turn the codex pages |
 
-- `Chess.movesFrom(state, square)` returns the moves of one piece.
-- `Chess.moves(state)` returns all moves for the player whose turn it is.
+In two-player mode, the game asks you to pass the mouse before it shows the
+next player's hand.
 
-`Chess.applyMove(state, move)` plays a move and returns a new state. It does
-not change the old state. This is easy to test.
+---
 
-`Chess.apply(state, move)` checks the move first. If the move is illegal it
-returns `nil` and a message, and the state does not change. The screen uses
-this function, so a wrong click can never break the board. The tests check
-this.
+## 3. The cards
 
-### Cards
+Every player has a hand of up to three cards. A card is an ability (green)
+or a curse (red).
 
-`src/cards.lua` holds a list. Each card has an id, a name, a type (ability
-or curse), a tier, a short text, a list of targets and an `apply` function.
+- The first draw is free at move 10.
+- After that, you draw every five full moves.
+- A draw shows three cards. You keep one and lose the other two.
+- A card costs your turn, unless the card says free.
+- A full hand (three cards) gets no new draw.
 
-A target is a rule for one click: `ownNonKing` means "one of your pieces,
-not the king". `empty` means "an empty square". The screen asks the card for
-the valid squares with `Cards.targetSquares`. Then it sends the clicks to
-`Match.useCard`. That function checks the targets again, then calls the card
-function. The card changes the board, a timer, or the hand.
+Card tiers open as the game goes on:
 
-A card that is not marked `free` ends your turn. A free card, like Revive,
-lets you move after it.
+| Tier | First move |
+| --- | --- |
+| 1 | move 6 |
+| 2 | move 20 |
+| 3 | move 32 |
 
-The draw is `Cards.offer(tier)`. It takes 1 ability, 1 curse and 1 random
-card, then mixes the 3. The hand holds 3 cards at most. A full hand gets no
-draw.
+The draw always shows one ability, one curse and one free choice. Curses can
+hurt you. You may still pick one for a surprise.
 
-### One game
+Open the CARD CODEX screen on the title screen to read all 53 cards.
 
-`src/match.lua` holds the match:
+---
 
-- `chess` is the board.
-- `hands` are the cards of each player.
-- `effects` are timers: silence, frozen squares, cursed next move.
-- `lost` holds pieces that were taken. Revive uses it.
-- `pending` is the open draw. No move is allowed while a draw is open.
-- `queue` holds the draws that are still to come.
+## 4. Game modes
 
-`Match.playMove` looks for the move in `Match.legalMoves`. That list already
-removes frozen pieces and moves that a curse blocks. If the move is not in
-the list, the function refuses it with "Illegal move." and the game keeps
-its state. This is the corrupt-board fix.
+### Bot game
+Pick a level: 600, 900, 1200, 1600 or 2000 Elo. The bot searches deeper at
+higher levels and blunders less. It uses its own cards when a card wins
+material or saves its king. It never reads your hand.
 
-`Match.useCard` checks the turn, the silence timer and the card targets.
+### Two players
+Two people share one screen. The game hides the next hand until you press.
+Each player uses their own cards. This mode does not change your rating.
 
-`Match.finishTurn` clears a "next move" curse, counts down the timers, and
-opens a new draw every 5 full moves, starting at move 10.
+### Campaign
+Eight stages, from 600 to 2200 Elo. Win a stage to open the next one. Cards
+start at stage 3. Each first win gives XP.
 
-### The bot
+### Puzzles
+Six one-move puzzles. The goal is to take the enemy king. The puzzles show a
+hint. A solved puzzle stays solved in your profile.
 
-`src/bot.lua` uses a small alpha-beta search. It scores a position by
-material. It looks 1 to 4 moves ahead, by level. The level also sets the
-blunder chance: a weak bot picks a random legal move more often.
+---
 
-The bot always takes a free king, because that wins at once.
+## 5. Profile and progress
 
-The bot only sees `Match.legalMoves` for its first move. It never reads
-your hand. `Bot.tryUseCard` looks only at the bot hand. This follows the
-design rule: no hidden information for the bot.
+The game keeps a profile in the save folder (`profile.lua`).
 
-## What works in this build
+- Rating: starts at 1200. A win moves it up, a loss moves it down. New
+  players move faster (K = 40). The rating has a floor of 100.
+- XP and titles: each game gives XP. Wins, fast wins, clean wins and
+  curses add more. Titles: Beginner, Learner, Club Player, Tactician,
+  Strategist, Expert, Master, Grandmaster.
+- Achievements: 24 goals, from the first game to 200 cards used. Each
+  achievement gives 25 XP.
+- Totals: games, wins, losses, draws, win streak, moves, cards, kings.
 
-- Full chess rules, with king capture instead of checkmate.
-- Illegal moves are refused. The board never changes on a bad move.
-- 5 bot levels: 600, 900, 1200, 1600 and 2000 Elo.
-- All 39 cards work: 24 abilities and 15 curses, in 3 tiers.
-- The bot uses cards when they win material or save the king.
-- Cards can be turned off on the title screen.
-- Two players can play on one screen (pass-the-mouse reveal).
-- Save and load: S saves, L loads. A LOAD GAME button is on the title screen.
-- Sounds and pictures from CC0 sources.
+The profile screen shows all of it.
 
-## Still to do
+---
 
-- Card animation beyond the short hand slide-in.
-- A mark on the board when the opponent holds a card.
+## 6. Other screens
 
-## Credits
+- SETTINGS: sound volume, music volume, card animation, move dots, board
+  letters, auto-save and fast bot moves. Five board themes.
+- ACHIEVEMENTS: all 24 goals with a tick when done.
+- CARD CODEX: every card, its tier and its text, three pages.
+- HOW TO PLAY: four short pages about the rules and the controls.
+- LAST GAME: the replay after a game, with PGN export.
 
-See `CREDITS.md`. All art and sound files are CC0.
+---
+
+## 7. Files
+
+```
+main.lua                 LÖVE callbacks only
+conf.lua                 window and title
+assets/pieces/           the piece strip pictures
+assets/fonts/            the title font and its licence
+assets/sounds/           move, capture, click, card and shuffle sounds
+src/chess.lua            the chess rules and the board
+src/cards.lua            the 53 cards and their effects
+src/match.lua            one match: hands, effects, draws, clock, save
+src/bot.lua              the bot: levels, search, quiescence, card use
+src/profile.lua          rating, XP, titles, totals
+src/achievements.lua     the 24 goals
+src/settings.lua         checked settings
+src/campaign.lua         the eight stages
+src/puzzles.lua          the six puzzles
+src/replay.lua           move list and PGN writer
+src/hint.lua             one good move for the player
+src/ui/theme.lua         colours, board themes, fonts
+src/ui/widgets.lua       small drawing helpers
+src/ui/assets.lua        loads pictures and sounds
+src/ui/board.lua         draws the board and finds squares
+src/ui/hand.lua          the hand and the draw picker
+src/ui/menu.lua          the title screen
+src/ui/screens.lua       profile, settings, achievements, codex, campaign,
+                         puzzles, tutorial and replay screens
+src/ui/app.lua           screen router, input, bot turns, results
+test/run_chess.lua       chess rules tests
+test/run_cards.lua       card, match and bot tests
+test/run_core.lua        profile, settings, achievement, replay, campaign,
+                         puzzle, new card and hint tests
+test/smoke_ui.lua        draws every screen with a fake love table
+docs/ARCHITECTURE.md     how the code fits together
+DESIGN.md                the design notes for the base game
+MASTERPROMPT.md          the prompt and skills used to build the game
+CREDITS.md               the CC0 asset sources
+```
+
+---
+
+## 8. How a turn works
+
+1. `App` gets the click and finds the square with `Board.squareAt`.
+2. `Match.playMove` checks the move against `Match.legalMoves`. A bad move is
+   refused and the state does not change.
+3. The move is applied with `Chess.applyMove`.
+4. `Match.finishTurn` ticks the effects, applies a skip, and opens a draw at
+   the right move number.
+5. `App` records the move in the replay and checks the result.
+6. On a result, `App` updates the profile, the campaign, the puzzles and the
+   achievements one time.
+
+A card uses the same path: `Match.useCard` copies the match, checks the
+targets with `Cards.checkTargets`, runs the card effect, removes the card and
+passes the turn unless the card is free.
+
+---
+
+## 9. Save files
+
+The game writes four files in the LÖVE save folder:
+
+| File | What is inside |
+| --- | --- |
+| `profile.lua` | rating, XP, totals, flags, puzzles, achievements |
+| `settings.lua` | volume, theme and the option switches |
+| `savegame.lua` | a match in the middle of a game |
+| `last_game.pgn` | the last game as PGN |
+
+All files are plain text. `profile.lua` and `settings.lua` are Lua tables, so
+a person can read and edit them.
+
+---
+
+## 10. Tests
+
+| Test file | Checks |
+| --- | --- |
+| `run_chess.lua` | 32 chess rule tests |
+| `run_cards.lua` | 73 card, match, save and bot tests |
+| `run_core.lua` | 66 profile, settings, achievement, replay, campaign, puzzle, new card and hint tests |
+| `smoke_ui.lua` | 22 screen and click tests with a fake LÖVE table |
+
+The tests use plain Lua 5.1. They do not need LÖVE, a window or a sound card.
+
+---
+
+## 11. Build time
+
+A rough estimate for one beginner who writes this by hand, with learning and
+debugging:
+
+| Part | Hours |
+| --- | --- |
+| Chess rules and tests | 14 |
+| Cards: data, effects, targets, tests | 12 |
+| Match state, effects, clock, save | 8 |
+| Bot: search, levels, card use | 9 |
+| UI: board, hand, menu, screens | 16 |
+| Profile, achievements, settings | 6 |
+| Campaign, puzzles, replay, hints | 7 |
+| Assets, credits, docs, polish | 8 |
+| Total | 80 |
+
+The real time depends on the person. A first game with this many systems is
+not a weekend job.
+
+---
+
+## 12. Notes for the web build
+
+- Keep `conf.lua` small. It runs first, and an error stops everything.
+- Do not use LÖVE 12 functions. Cupid uses LÖVE 11.5 through love.js.
+- Do not use `goto` or `bit`. love.js runs Lua 5.1.
+- Browsers block audio until the first click. Click the canvas once.
+- The save folder is per browser and per game.
+
+---
+
+## 13. Licence
+
+The game code is free to use and change. The art and sound files are CC0.
+See `CREDITS.md` for the sources.

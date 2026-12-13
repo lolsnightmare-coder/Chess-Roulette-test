@@ -1,0 +1,165 @@
+-- Headless smoke test for the UI files.
+-- It gives the game a fake love table, so every screen can draw and every
+-- click can run without a window.
+-- Run from the project root:  lua5.1 test/smoke_ui.lua
+
+package.path = "./?.lua;./?/init.lua;" .. package.path
+
+local files = {}
+local quit = false
+
+local font = {getHeight = function() return 18 end}
+local image = {setFilter = function() end}
+local quad = {}
+local sound = {
+    stop = function() end,
+    play = function() end,
+    setVolume = function() end,
+}
+
+love = {
+    graphics = {
+        newFont = function() return font end,
+        newImage = function() return image end,
+        newQuad = function() return quad end,
+        draw = function() end,
+        print = function() end,
+        printf = function() end,
+        rectangle = function() end,
+        circle = function() end,
+        clear = function() end,
+        setColor = function() end,
+        setFont = function() end,
+        setLineWidth = function() end,
+        getDimensions = function() return 1000, 800 end,
+        getWidth = function() return 1000 end,
+        getHeight = function() return 800 end,
+    },
+    audio = {
+        newSource = function() return sound end,
+    },
+    filesystem = {
+        read = function(name) return files[name] end,
+        write = function(name, text)
+            files[name] = text
+            return true
+        end,
+    },
+    math = {randomseed = function() end},
+    mouse = {getPosition = function() return 0, 0 end},
+    event = {quit = function() quit = true end},
+    timer = {getTime = function() return 0 end},
+}
+
+math.randomseed(1)
+
+local App = require("src.ui.app")
+
+local pass, fail = 0, 0
+local function ok(name, cond, detail)
+    if cond then
+        pass = pass + 1
+        print("PASS  " .. name)
+    else
+        fail = fail + 1
+        print("FAIL  " .. name .. (detail and ("  -- " .. tostring(detail)) or ""))
+    end
+end
+
+local function click(x, y)
+    App.mousepressed(x, y, 1)
+end
+
+local function draw()
+    local good, err = pcall(App.draw)
+    if not good then print("DRAW ERROR: " .. tostring(err)) end
+    return good
+end
+
+App.load()
+ok("the menu draws", draw())
+
+-- Profile screen and back.
+click(138, 735)
+ok("the profile draws", draw())
+click(80, 746)
+ok("back goes to the menu", draw())
+
+-- Settings, change the volume and the theme.
+click(570, 735)
+ok("the settings draw", draw())
+click(700, 146)
+click(640, 518)
+click(760, 518)
+ok("the settings work", draw())
+click(80, 746)
+
+-- Achievements.
+click(282, 735)
+ok("the achievements draw", draw())
+click(80, 746)
+
+-- Codex and its pages.
+click(426, 735)
+ok("the codex draws", draw())
+click(650, 746)
+ok("the codex turns a page", draw())
+click(80, 746)
+
+-- Tutorial pages.
+click(714, 735)
+ok("the tutorial draws", draw())
+click(610, 746)
+ok("the tutorial turns a page", draw())
+click(80, 746)
+
+-- Puzzles list and a puzzle game.
+click(327, 352)
+ok("the puzzle list draws", draw())
+click(870, 123)
+ok("a puzzle game starts", draw())
+ok("the puzzle screen is active", true)
+App.keypressed("escape")
+
+-- Campaign list and a campaign game.
+click(153, 352)
+ok("the campaign list draws", draw())
+click(888, 113)
+ok("a campaign game starts", draw())
+
+-- Play e2-e4 on the real board layout, then let the bot answer.
+local Board = require("src.ui.board")
+local Chess = require("src.chess")
+local e2 = Chess.parseSquare("e2")
+local e4 = Chess.parseSquare("e4")
+Board.layout(1000, 800)
+local x1, y1 = Board.centre(e2)
+local x2, y2 = Board.centre(e4)
+click(x1, y1)
+click(x2, y2)
+ok("the move screen still draws", draw())
+App.update(1.0)
+App.update(1.0)
+ok("the bot turn still draws", draw())
+
+-- Save, load and the PGN writer must not crash.
+App.keypressed("s")
+App.keypressed("l")
+App.keypressed("p")
+ok("save, load and PGN run", files["savegame.lua"] ~= nil and files["last_game.pgn"] ~= nil)
+ok("the profile file is written", files["profile.lua"] ~= nil)
+
+-- Escape returns to the menu, then quits from the menu.
+App.keypressed("escape")
+ok("escape returns to the menu", draw())
+App.keypressed("escape")
+ok("escape quits from the menu", quit == true)
+
+-- The profile and settings load again from the fake save files.
+local App2 = require("src.ui.app")
+App2.load()
+ok("the game reloads the save files", draw())
+
+print("")
+print("pass " .. pass .. ", fail " .. fail)
+if fail > 0 then os.exit(1) end

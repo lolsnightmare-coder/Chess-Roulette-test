@@ -275,7 +275,6 @@ end
 -- Save/load as a chunk of data (no love.* calls). UI writes it to disk.
 function Match.toData(m)
     return {
-        fen = nil, -- replaced below
         board = m.chess.board,
         turn = m.chess.turn,
         castling = m.chess.castling,

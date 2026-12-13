@@ -1,4 +1,4 @@
-# Chess Roulette — design notes
+# Chess Roulette - design notes
 
 Notes only. No code yet.
 
@@ -61,7 +61,7 @@ early.
 
 ## Card clock
 
-- **First turn:** before the first move of the game, each player gets one
+- First turn: before the first move of the game, each player gets one
   free draw. This is the starting ability. Both players draw at the same
   time.
 - After that, one card for each player after every 5 full moves (each player
@@ -74,75 +74,75 @@ early.
 
 ### Tier 1
 
-- **Revive** — bring back your captured piece. You still move this turn. The
+- Revive: bring back your captured piece. You still move this turn. The
   piece goes to its old square, or the nearest empty square on the same file.
-- **Swap** — swap one of your pieces with one of the opponent's pieces.
-- **Trade** — remove one of your own pieces and one opponent piece of the
+- Swap: swap one of your pieces with one of the opponent's pieces.
+- Trade: remove one of your own pieces and one opponent piece of the
   same value or lower.
-- **Castle Rush** — castle, even if your king or rook has moved.
-- **Sidestep** — move one of your pawns one square sideways.
-- **Reinforce** — change one of your pawns into a knight, bishop or rook.
-- **Silence** — the opponent cannot use cards for 2 turns.
+- Castle Rush: castle, even if your king or rook has moved.
+- Sidestep: move one of your pawns one square sideways.
+- Reinforce: change one of your pawns into a knight, bishop or rook.
+- Silence: the opponent cannot use cards for 2 turns.
 
 ### Tier 2
 
-- **Revenge** — capture the piece that took your piece, and put your piece
+- Revenge: capture the piece that took your piece, and put your piece
   back on the board. You lose your turn.
-- **Teleport** — move one of your pieces to any empty square.
-- **Shield** — pick one of your pieces. No one can capture it for 3 turns.
-- **Double Step** — move the same piece twice. The second move cannot
+- Teleport: move one of your pieces to any empty square.
+- Shield: pick one of your pieces. No one can capture it for 3 turns.
+- Double Step: move the same piece twice. The second move cannot
   capture.
-- **Freeze** — pick one opponent piece. It cannot move for 3 turns.
-- **Escape** — move your king to any empty square. If there is no empty
+- Freeze: pick one opponent piece. It cannot move for 3 turns.
+- Escape: move your king to any empty square. If there is no empty
   square, the card goes back to the hand.
-- **Bunker** — your king cannot be captured for 1 turn. The opponent's
+- Bunker: your king cannot be captured for 1 turn. The opponent's
   capture is refused.
-- **Rewind** — undo the opponent's last move.
-- **Copycat** — copy the last card the opponent used.
-- **Pocket** — keep one of your captured pieces in hand. Drop it on any
+- Rewind: undo the opponent's last move.
+- Copycat: copy the last card the opponent used.
+- Pocket: keep one of your captured pieces in hand. Drop it on any
   empty square on a later turn.
 
 ### Tier 3
 
-- **Spy** — one opponent piece becomes yours. The opponent still sees it as
+- Spy: one opponent piece becomes yours. The opponent still sees it as
   their piece. You move it once, then it goes back.
   - Tell: on the opponent's next turn, the piece shows a mark for one turn.
   - If the piece has no legal move, the card goes back to the hand.
-- **Bribe** — one opponent pawn becomes your pawn for the rest of the game.
-- **Summon** — put a new knight on an empty square on your first two ranks.
+- Bribe: one opponent pawn becomes your pawn for the rest of the game.
+- Summon: put a new knight on an empty square on your first two ranks.
   Limit one Summon knight on the board.
-- **Demolish** — remove one opponent piece. You lose your turn and one of
+- Demolish: remove one opponent piece. You lose your turn and one of
   your pawns. No kings.
-- **Promote** — promote one of your pawns on the fifth rank or higher.
-- **Twin** — make a copy of one of your pieces on an empty square next to it.
-- **Bait** — swap the squares of your king and one of your other pieces.
+- Promote: promote one of your pawns on the fifth rank or higher.
+- Twin: make a copy of one of your pieces on an empty square next to it.
+- Bait: swap the squares of your king and one of your other pieces.
 
 ## Curses
 
 ### Tier 1
 
-- **Anchored** — your next move must be a pawn move.
-- **Heavy Hands** — your next move cannot capture.
-- **Crossed Wires** — your next move must use the piece you moved last.
-- **Narrow** — you cannot move to the a-file or the h-file for 2 turns.
+- Anchored: your next move must be a pawn move.
+- Heavy Hands: your next move cannot capture.
+- Crossed Wires: your next move must use the piece you moved last.
+- Narrow: you cannot move to the a-file or the h-file for 2 turns.
 
 ### Tier 2
 
-- **Rust** — one of your rooks cannot move for 3 turns.
-- **Meltdown** — one of your knights cannot move for 3 turns.
-- **Open book** — your opponent sees your hand for one turn.
-- **Frozen King** — your king cannot move for 2 turns.
-- **Blind Spot** — one of your own pieces is hidden from you for 3 turns.
+- Rust: one of your rooks cannot move for 3 turns.
+- Meltdown: one of your knights cannot move for 3 turns.
+- Open book: your opponent sees your hand for one turn.
+- Frozen King: your king cannot move for 2 turns.
+- Blind Spot: one of your own pieces is hidden from you for 3 turns.
   You cannot move it.
 
 ### Tier 3
 
-- **Skip** — you lose your next turn.
-- **Mute** — you cannot use cards for 3 turns.
-- **Bleed** — remove one of your pawns.
-- **Shuffle** — one random piece of yours jumps to a random empty square.
-- **Tax** — you lose one card from your hand at random.
-- **Bounty** — the opponent gets one free draw.
+- Skip: you lose your next turn.
+- Mute: you cannot use cards for 3 turns.
+- Bleed: remove one of your pawns.
+- Shuffle: one random piece of yours jumps to a random empty square.
+- Tax: you lose one card from your hand at random.
+- Bounty: the opponent gets one free draw.
 
 ## Card audit for king capture
 
@@ -172,14 +172,14 @@ level.
 
 ### Combos kept on purpose
 
-- **Revenge** may take an enemy king that captured your piece. This is a real
+- Revenge may take an enemy king that captured your piece. This is a real
   trap: do not take a Revenge piece with your king.
-- **Double Step** may reach and take the king. That is the point of the card.
+- Double Step may reach and take the king. That is the point of the card.
   Limit: the second move cannot take the king. Reason: the card would win
   with no reply.
-- **Bunker** lets you leave your king in reach for 1 turn. It costs a card
+- Bunker lets you leave your king in reach for 1 turn. It costs a card
   and a turn, so it is fair.
-- **Summon**, **Twin** and **Pocket** can put a piece next to the enemy king.
+- Summon, Twin and Pocket can put a piece next to the enemy king.
   Each costs a turn, so the opponent gets one move to answer.
 
 ## Rules decisions
@@ -245,9 +245,9 @@ Points to keep our own:
 
 ## Removed or dropped
 
-- **Flipside** — took both armies. Removed by the designer: it is an
+- Flipside: took both armies. Removed by the designer: it is an
   advantage card.
-- **Two screens and the network server** — dropped. Bots replace them.
+- Two screens and the network server: dropped. Bots replace them.
 
 ## Work estimate
 
@@ -261,7 +261,7 @@ About 60 hours of coding, tests and fixes. One person, by hand.
 | 22 abilities and 15 curses, with tests | 14 |
 | Bots: 5 Elo levels and tuning | 8 |
 | Menus, settings, save, polish, bug fixing | 8 |
-| **Total** | **60** |
+| Total | 60 |
 
 Risk: the card part can grow. Spy, Pocket, Twin, Rewind and Copycat need
 special code and their own tests. Each hard card is about 1 to 3 hours.

@@ -1,25 +1,94 @@
--- Colours and fonts for every screen.
+-- Colours, board palettes and fonts for every screen.
+--
+-- The look is a private chess club: green baize, brass and cream. Brass is
+-- the only bright colour, so it marks the one action that matters on a
+-- screen. Everything else stays quiet.
 
 local Theme = {}
 
-Theme.light = {0.93, 0.87, 0.74}
-Theme.dark = {0.55, 0.42, 0.31}
-Theme.select = {0.36, 0.66, 0.42}
-Theme.hint = {0.10, 0.10, 0.10, 0.35}
-Theme.background = {0.09, 0.09, 0.11}
-Theme.panel = {0.16, 0.16, 0.19}
-Theme.panelLight = {0.22, 0.22, 0.26}
-Theme.text = {0.95, 0.95, 0.92}
-Theme.dim = {0.70, 0.70, 0.68}
-Theme.ability = {0.26, 0.62, 0.36}
-Theme.curse = {0.72, 0.26, 0.26}
-Theme.gold = {0.95, 0.78, 0.35}
+local function hex(value)
+    return {
+        tonumber(value:sub(1, 2), 16) / 255,
+        tonumber(value:sub(3, 4), 16) / 255,
+        tonumber(value:sub(5, 6), 16) / 255,
+    }
+end
+
+Theme.ink = hex("0d1210")
+Theme.background = hex("111814")
+Theme.panel = hex("19221c")
+Theme.panelLight = hex("243029")
+Theme.line = hex("35443a")
+Theme.text = hex("f1eadb")
+Theme.dim = hex("a9a495")
+Theme.faint = hex("6f7568")
+
+Theme.brass = hex("c99a4b")
+Theme.brassDark = hex("8f6b2f")
+Theme.brassLight = hex("dcb266")
+Theme.ability = hex("4f9c6c")
+Theme.curse = hex("a8544c")
+Theme.blue = hex("6a90b8")
+Theme.purple = hex("8a76b8")
+
+-- Kept for the old callers: the first board, and the mark colours.
+Theme.select = Theme.brass
+Theme.hint = {0.10, 0.09, 0.06, 0.34}
+Theme.gold = Theme.brass
+
+Theme.boards = {
+    {
+        name = "Walnut",
+        light = hex("e7d7b6"),
+        dark = hex("8d6142"),
+    },
+    {
+        name = "Sage",
+        light = hex("d3dcc4"),
+        dark = hex("5b7154"),
+    },
+    {
+        name = "Slate",
+        light = hex("ccd5da"),
+        dark = hex("546a7b"),
+    },
+    {
+        name = "Midnight",
+        light = hex("6a7085"),
+        dark = hex("343a4c"),
+    },
+    {
+        name = "Rose",
+        light = hex("e8cfd2"),
+        dark = hex("9b6470"),
+    },
+}
+
+-- The old names point at the first palette.
+Theme.light = Theme.boards[1].light
+Theme.dark = Theme.boards[1].dark
+
+function Theme.palette(index)
+    return Theme.boards[index] or Theme.boards[1]
+end
+
+local function font(size, path)
+    if path then
+        local ok, loaded = pcall(love.graphics.newFont, path, size)
+        if ok then return loaded end
+    end
+    return love.graphics.newFont(size)
+end
 
 function Theme.load()
-    Theme.font = love.graphics.newFont(20)
-    Theme.small = love.graphics.newFont(14)
-    Theme.tiny = love.graphics.newFont(12)
-    Theme.big = love.graphics.newFont(34)
+    local serif = "assets/fonts/PlayfairDisplay.ttf"
+    Theme.tiny = font(12)
+    Theme.small = font(15)
+    Theme.font = font(19)
+    Theme.mid = font(26, serif)
+    Theme.big = font(36, serif)
+    Theme.huge = font(52, serif)
+    Theme.serifSmall = font(18, serif)
 end
 
 function Theme.cardColour(card)

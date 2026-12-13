@@ -1,0 +1,224 @@
+-- Tests for the new data modules: profile, settings, achievements,
+-- replay, campaign and puzzles.
+-- Run from the project root:  lua5.1 test/run_core.lua
+
+package.path = "./?.lua;./?/init.lua;" .. package.path
+
+local Chess = require("src.chess")
+local Profile = require("src.profile")
+local Settings = require("src.settings")
+local Achievements = require("src.achievements")
+local Replay = require("src.replay")
+local Campaign = require("src.campaign")
+local Puzzles = require("src.puzzles")
+local Cards = require("src.cards")
+local Match = require("src.match")
+local Hint = require("src.hint")
+
+local pass, fail = 0, 0
+
+local function ok(name, cond, detail)
+    if cond then
+        pass = pass + 1
+        print("PASS  " .. name)
+    else
+        fail = fail + 1
+        print("FAIL  " .. name ..
+            (detail and ("  -- got " .. tostring(detail)) or ""))
+    end
+end
+
+-- Settings ---------------------------------------------------------------
+local s = Settings.new()
+ok("settings start with the default volume", s.volume == 0.7, s.volume)
+ok("settings reject a bad volume", Settings.set(s, "volume", 2) == false)
+ok("settings accept a good volume", Settings.set(s, "volume", 0.3))
+ok("settings reject an unknown key", Settings.set(s, "nope", true) == false)
+ok("settings toggle a switch", Settings.toggle(s, "animations") == false)
+ok("settings cycle the theme", Settings.cycleTheme(s) == 2, s.theme)
+ok("settings keep values through a save", Settings.fromData(Settings.toData(s)).volume == 0.3)
+local badSave = Settings.fromData({volume = 99, theme = 42})
+ok("settings ignore bad saved values", badSave.volume == 0.7 and badSave.theme == 1)
+
+-- Profile ----------------------------------------------------------------
+local p = Profile.new()
+ok("a new profile is 1200", p.rating == 1200)
+ok("even players have a 50% chance",
+    math.abs(Profile.expected(1200, 1200) - 0.5) < 1e-9)
+ok("stronger players win more often",
+    Profile.expected(1600, 1200) > Profile.expected(1200, 1600))
+
+local rating, delta = Profile.newRating(p, 1, 1200)
+ok("a win adds rating", delta > 0, delta)
+ok("a loss takes rating", select(2, Profile.newRating(p, 0, 1200)) < 0)
+ok("the rating has a floor", Profile.newRating(
+    {rating = 100, games = 20}, 0, 2400) >= 100)
+
+local q = Profile.new()
+local _, summary = Profile.finishGame(q, {
+    result = "w", colour = "w", opponentElo = 1200,
+    moves = 24, cardsUsed = 0,
+})
+ok("a win makes one win", q.wins == 1 and q.games == 1)
+ok("a win makes a streak", q.streak == 1)
+ok("a win adds XP", q.xp > 0, q.xp)
+ok("a quick clean win is a flag", q.flags.wonFast and q.flags.wonWithoutCards)
+ok("the summary says the player won", summary.won == true)
+
+Profile.finishGame(q, {result = "b", colour = "w", opponentElo = 1200})
+ok("a loss clears the streak", q.streak == 0)
+
+local xpProfile = Profile.new()
+Profile.addXp(xpProfile, 260)
+ok("XP gives a new level", xpProfile.level == 3, xpProfile.level)
+ok("the title matches the level", Profile.title(xpProfile) == "Club Player")
+
+local saved = Profile.fromData(Profile.toData(q))
+ok("a profile saves and loads", saved.wins == q.wins and saved.xp == q.xp)
+ok("the best streak is kept", saved.bestStreak == 1)
+
+-- Achievements -----------------------------------------------------------
+local a = Profile.new()
+Profile.finishGame(a, {result = "w", colour = "w", opponentElo = 900, moves = 40})
+local newOnes = Achievements.check(a)
+local ids = {}
+for _, def in ipairs(newOnes) do ids[def.id] = true end
+ok("the first win unlocks the first win", ids.first_win == true)
+ok("the first game unlocks too", ids.first_game == true)
+ok("the achievements are saved", a.achievements.first_win == true)
+ok("a second check finds nothing new", #Achievements.check(a) == 0)
+ok("the count matches the saves",
+    Achievements.count(a) == 3, Achievements.count(a))
+ok("achievements give XP", a.xp > 100)
+
+local all = Profile.new()
+all.games, all.wins = 100, 50
+all.rating, all.bestStreak = 2000, 10
+all.cardsUsed = 200
+all.flags.campaignBest = 8
+all.flags.beatTwoThousand = true
+all.flags.wonWithoutCards = true
+all.flags.wonWithCurse = true
+all.flags.wonFast = true
+all.flags.longGame = true
+for _, puzzle in ipairs(Puzzles.list) do all.puzzles[puzzle.id] = true end
+local totalNew = Achievements.check(all)
+ok("all achievements can unlock", #totalNew == Achievements.total(), #totalNew)
+
+-- Replay -----------------------------------------------------------------
+local r = Replay.new({white = "You", black = "Bot 900", result = "1-0"})
+Replay.addDraft(r, "w", "shield")
+Replay.addCard(r, "w", "Shield")
+Replay.addMove(r, {
+    colour = "w", fullmove = 1, piece = "p",
+    from = Chess.parseSquare("e2"), to = Chess.parseSquare("e4"),
+})
+Replay.addMove(r, {
+    colour = "b", fullmove = 1, piece = "k",
+    from = Chess.parseSquare("e8"), to = Chess.parseSquare("g8"),
+})
+ok("replay counts moves", Replay.countMoves(r) == 2, Replay.countMoves(r))
+ok("replay counts cards", Replay.countCards(r) == 1)
+ok("replay writes SAN", Replay.san(r.entries[3]) == "e4")
+ok("replay writes castling", Replay.san(r.entries[4]) == "O-O")
+-- The app passes the full piece code ("wr"), not the type letter alone.
+local capture = {kind = "move", colour = "w", fullmove = 1, piece = "wr",
+    from = Chess.parseSquare("a1"), to = Chess.parseSquare("a8"),
+    capture = "bk"}
+ok("replay names a full piece code", Replay.san(capture) == "Rxa8",
+    Replay.san(capture))
+local pgn = Replay.toPgn(r)
+ok("PGN has a result header", pgn:find('%[Result "1%-0"%]') ~= nil)
+ok("PGN has the move text", pgn:find("1. e4") ~= nil)
+ok("PGN has the card comment", pgn:find("{Shield}") ~= nil)
+
+-- Campaign ---------------------------------------------------------------
+ok("the campaign has eight stages", Campaign.count() == 8, Campaign.count())
+local c = Profile.new()
+ok("stage one is open", Campaign.status(c, 1) == "open")
+ok("stage two is locked", Campaign.status(c, 2) == "locked")
+local reward = Campaign.complete(c, 1, true)
+ok("a win gives stage XP", reward == 60, reward)
+ok("stage two is open after a win", Campaign.status(c, 2) == "open")
+ok("a second win gives no XP again", Campaign.complete(c, 1, true) == 0)
+ok("a loss does not open a stage", Campaign.complete(c, 2, false) == 0)
+ok("the unlocked stage moves", Campaign.unlocked(c) == 2, Campaign.unlocked(c))
+
+-- Puzzles ----------------------------------------------------------------
+local good, errors = Puzzles.verifyAll()
+ok("every puzzle has a good answer", good, errors and table.concat(errors, "; "))
+
+local puzzle = Puzzles.byId.rook_ladder
+local solved = Puzzles.check(puzzle, "a1", "a8")
+ok("the rook puzzle is solved", solved == true)
+local wrong = Puzzles.check(puzzle, "a1", "a2")
+ok("a wrong move does not solve", wrong == false)
+Puzzles.markSolved(c, "rook_ladder")
+ok("a solved puzzle is saved", Puzzles.solved(c, "rook_ladder"))
+ok("the solved count is right", Puzzles.solvedCount(c) == 1)
+
+local fenState = Chess.fromFen(puzzle.fen)
+ok("a puzzle FEN loads", fenState.turn == "w" and fenState.board[Chess.parseSquare("a8")] == "bk")
+
+-- New cards --------------------------------------------------------------
+ok("the card codex has every card", #Cards.all == 53, #Cards.all)
+local named = true
+for _, card in ipairs(Cards.all) do
+    if not card.id or not card.name or not card.desc or not card.tier
+        or not card.type or not card.apply then
+        named = false
+    end
+end
+ok("every card has the full data", named)
+ok("Sniper is ready", Cards.byId.sniper ~= nil)
+ok("Fortify is ready", Cards.byId.fortify ~= nil)
+ok("Storm is ready", Cards.byId.storm ~= nil)
+ok("Misfire is ready", Cards.byId.misfire ~= nil)
+
+local function cardMatch(fen, hands)
+    local m = Match.new({cards = false, fen = fen})
+    m.hands = hands
+    return m
+end
+
+local sniper = cardMatch("4k3/8/8/8/8/8/4p3/4K3 w - - 0 1", {w = {"sniper"}, b = {}})
+local sniperState = Match.useCard(sniper, 1, {Chess.parseSquare("e2")})
+ok("Sniper takes the pawn", sniperState ~= nil
+    and sniperState.chess.board[Chess.parseSquare("e2")] == nil)
+ok("Sniper goes to the enemy lost list", sniperState ~= nil
+    and #sniperState.lost.b == 1)
+
+local guard = cardMatch("4k3/8/8/8/8/8/8/4K3 w - - 0 1", {w = {"bodyguard"}, b = {}})
+local guardState = Match.useCard(guard, 1, {Chess.parseSquare("d2")})
+ok("Bodyguard puts a pawn down", guardState ~= nil
+    and guardState.chess.board[Chess.parseSquare("d2")] == "wp")
+
+local storm = cardMatch("4k3/8/8/8/4p3/3p4/8/4K3 w - - 0 1", {w = {"storm"}, b = {}})
+local stormState = Match.useCard(storm, 1,
+    {Chess.parseSquare("d3"), Chess.parseSquare("e4")})
+ok("Storm takes two pawns", stormState ~= nil
+    and stormState.chess.board[Chess.parseSquare("d3")] == nil
+    and stormState.chess.board[Chess.parseSquare("e4")] == nil)
+
+local swap = cardMatch("4k3/8/8/8/8/8/8/4K2R w - - 0 1", {w = {"royal_swap"}, b = {}})
+local swapState = Match.useCard(swap, 1, {Chess.parseSquare("h1")})
+ok("Royal Swap moves the king", swapState ~= nil
+    and swapState.chess.board[Chess.parseSquare("h1")] == "wk"
+    and swapState.chess.board[Chess.parseSquare("e1")] == "wr")
+
+-- Hint -------------------------------------------------------------------
+local startMatch = Match.new({cards = false})
+local hintMove = Hint.suggest(startMatch)
+ok("a hint finds a move", hintMove ~= nil)
+local hintLegal = false
+for _, move in ipairs(Match.legalMoves(startMatch)) do
+    if hintMove and move.from == hintMove.from and move.to == hintMove.to then
+        hintLegal = true
+    end
+end
+ok("the hint is a legal move", hintLegal)
+ok("the hint has a name", Hint.describe(hintMove) ~= nil)
+
+print("")
+print("pass " .. pass .. ", fail " .. fail)
+if fail > 0 then os.exit(1) end

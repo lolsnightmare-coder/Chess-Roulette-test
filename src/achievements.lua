@@ -1,0 +1,131 @@
+-- Achievements. Each one looks at the profile and unlocks once.
+-- No love.* calls here, so the terminal tests can use this file.
+
+local Achievements = {}
+
+Achievements.XP_REWARD = 25
+
+local function solvedCount(p)
+    local n = 0
+    for _, done in pairs(p.puzzles or {}) do
+        if done then n = n + 1 end
+    end
+    return n
+end
+
+local function campaignBest(p)
+    return (p.flags and p.flags.campaignBest) or 0
+end
+
+-- id: used in the save file. test gets the profile and returns true or false.
+Achievements.list = {
+    {id = "first_game", name = "First Steps",
+        desc = "Finish one game.",
+        test = function(p) return p.games >= 1 end},
+    {id = "first_win", name = "First Blood",
+        desc = "Win one game.",
+        test = function(p) return p.wins >= 1 end},
+    {id = "ten_games", name = "Regular",
+        desc = "Finish ten games.",
+        test = function(p) return p.games >= 10 end},
+    {id = "ten_wins", name = "Winner",
+        desc = "Win ten games.",
+        test = function(p) return p.wins >= 10 end},
+    {id = "fifty_wins", name = "Veteran",
+        desc = "Win fifty games.",
+        test = function(p) return p.wins >= 50 end},
+    {id = "hundred_games", name = "Devoted",
+        desc = "Finish one hundred games.",
+        test = function(p) return p.games >= 100 end},
+    {id = "streak_3", name = "On a Roll",
+        desc = "Win three games in a row.",
+        test = function(p) return p.bestStreak >= 3 end},
+    {id = "streak_5", name = "Hot Streak",
+        desc = "Win five games in a row.",
+        test = function(p) return p.bestStreak >= 5 end},
+    {id = "streak_10", name = "Unstoppable",
+        desc = "Win ten games in a row.",
+        test = function(p) return p.bestStreak >= 10 end},
+    {id = "rating_1400", name = "Climbing",
+        desc = "Reach a rating of 1400.",
+        test = function(p) return p.rating >= 1400 end},
+    {id = "rating_1600", name = "Sharp",
+        desc = "Reach a rating of 1600.",
+        test = function(p) return p.rating >= 1600 end},
+    {id = "rating_1800", name = "Dangerous",
+        desc = "Reach a rating of 1800.",
+        test = function(p) return p.rating >= 1800 end},
+    {id = "rating_2000", name = "Elite",
+        desc = "Reach a rating of 2000.",
+        test = function(p) return p.rating >= 2000 end},
+    {id = "beat_2000", name = "Giant Slayer",
+        desc = "Beat the 2000 Elo bot.",
+        test = function(p) return p.flags and p.flags.beatTwoThousand end},
+    {id = "no_cards", name = "Old School",
+        desc = "Win a game with no cards.",
+        test = function(p) return p.flags and p.flags.wonWithoutCards end},
+    {id = "curse_win", name = "Risky Player",
+        desc = "Win a game after using a curse.",
+        test = function(p) return p.flags and p.flags.wonWithCurse end},
+    {id = "fast_win", name = "Fast Hand",
+        desc = "Win in 30 moves or less.",
+        test = function(p) return p.flags and p.flags.wonFast end},
+    {id = "long_game", name = "Marathon",
+        desc = "Play a game of 100 moves or more.",
+        test = function(p) return p.flags and p.flags.longGame end},
+    {id = "cards_50", name = "Card Shark",
+        desc = "Use fifty cards in total.",
+        test = function(p) return p.cardsUsed >= 50 end},
+    {id = "cards_200", name = "Dealer",
+        desc = "Use two hundred cards in total.",
+        test = function(p) return p.cardsUsed >= 200 end},
+    {id = "puzzle_first", name = "Puzzle Solver",
+        desc = "Solve one puzzle.",
+        test = function(p) return solvedCount(p) >= 1 end},
+    {id = "puzzle_all", name = "Puzzle Master",
+        desc = "Solve every puzzle.",
+        test = function(p) return solvedCount(p) >= 6 end},
+    {id = "campaign_half", name = "Rising Star",
+        desc = "Win four campaign stages.",
+        test = function(p) return campaignBest(p) >= 4 end},
+    {id = "campaign_done", name = "Campaign Hero",
+        desc = "Win every campaign stage.",
+        test = function(p) return campaignBest(p) >= 8 end},
+}
+
+Achievements.byId = {}
+for _, def in ipairs(Achievements.list) do
+    Achievements.byId[def.id] = def
+end
+
+function Achievements.total()
+    return #Achievements.list
+end
+
+function Achievements.count(p)
+    local n = 0
+    for _, def in ipairs(Achievements.list) do
+        if p.achievements and p.achievements[def.id] then n = n + 1 end
+    end
+    return n
+end
+
+-- Return a list of achievements that are true now but not saved yet.
+-- This also marks them and adds XP to the profile.
+function Achievements.check(p)
+    local newOnes = {}
+    for _, def in ipairs(Achievements.list) do
+        if not (p.achievements and p.achievements[def.id]) then
+            if def.test(p) then
+                p.achievements[def.id] = true
+                newOnes[#newOnes + 1] = def
+            end
+        end
+    end
+    if #newOnes > 0 then
+        p.xp = (p.xp or 0) + #newOnes * Achievements.XP_REWARD
+    end
+    return newOnes
+end
+
+return Achievements
