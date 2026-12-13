@@ -27,3 +27,19 @@ end
 function love.keypressed(key)
     App.keypressed(key)
 end
+
+-- Touch support: a finger press acts like a mouse click.
+-- The touch position is also set as the mouse position, so the
+-- hover tints and hand lift follow the finger.
+function love.touchpressed(id, x, y, dx, dy, pressure)
+    love.mouse.setPosition(x, y)
+    App.mousepressed(x, y, 1)
+end
+
+function love.touchmoved(id, x, y, dx, dy, pressure)
+    love.mouse.setPosition(x, y)
+end
+
+function love.toucherased(id, x, y, dx, dy)
+    -- Keep the last known position for hover.
+end
