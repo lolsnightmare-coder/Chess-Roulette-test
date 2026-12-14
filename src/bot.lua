@@ -30,8 +30,8 @@ function Bot.levelFor(elo)
     return best
 end
 
--- Cupid runs the game in a browser, and that build has no LuaJIT. A deep
--- search there takes seconds and stops the page. Keep the search short.
+-- Some players run the game without LuaJIT. A deep search there takes
+-- seconds. Keep the search short when LuaJIT is absent.
 local FAST = jit ~= nil
 
 function Bot.depthFor(level)

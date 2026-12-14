@@ -267,20 +267,22 @@ not a weekend job.
 
 ## 12. Cupid and the .love package
 
-Cupid (cupid.hackclub.com) runs the game in a browser with LÖVE 11.5.
-The browser has no LuaJIT, so the game is kept small and light:
-
-- All sounds load as `static`. The browser can play them at once.
-- There are no threads. The code never uses `love.thread`.
-- The bot cuts its search to three moves deep when LuaJIT is absent, so the
-  page stays fast at the 2000 Elo level.
-- A tap can send a touch event and a mouse event. `main.lua` uses one of them.
-- Sound starts after the first click on the game screen. This is a browser rule.
-- Saves stay in the browser storage of each player.
-- `conf.lua` sets the window size, because the browser cannot change it later.
+Cupid (cupid.hackclub.com) is a web page that edits and runs a Lua game.
+The game is plain Lua and LÖVE 11.5. No JavaScript is needed or used.
 
 To put the game on Cupid, copy these into the editor and keep the folder names:
 `main.lua`, `conf.lua`, `src/` and `assets/`.
+
+A few rules keep the game safe in that editor:
+
+- All sounds load as `static`. A short sound plays at once, with no stream.
+- There are no threads. The code never uses `love.thread`.
+- The bot cuts its search to three moves deep when LuaJIT is absent, so a
+  slow machine still answers fast at the 2000 Elo level.
+- A tap can send a touch event and a mouse event. `main.lua` uses one of them.
+- Sound starts after the first click on the game screen. This is a web rule.
+- Saves stay in the storage of each player.
+- `conf.lua` sets the window size. Set it there, not later in the game.
 
 For the `.love` package:
 

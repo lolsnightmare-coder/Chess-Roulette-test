@@ -2,9 +2,9 @@
 -- The game code is split into small files under src/.
 -- README.md explains what each file does.
 --
--- Cupid runs this game in a browser. Two browser problems are handled here:
--- a tap can send a touch event and a mouse event (the game must use one),
--- and the game must keep the finger position for the hover tints.
+-- The game is plain Lua. The Cupid editor is a web page, and a tap there can
+-- send a touch event and a mouse event. The game must use only one of them.
+-- The finger position is kept for the hover tints.
 
 local App = require("src.ui.app")
 
