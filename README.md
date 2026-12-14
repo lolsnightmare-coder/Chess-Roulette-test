@@ -16,9 +16,21 @@ tests run without LÖVE. The pictures and sounds are CC0. See `CREDITS.md`.
 
 You need LÖVE 11.4 or 11.5.
 
+Run the folder:
+
 ```
 love .
 ```
+
+Or make one file and run that file:
+
+```
+sh build.sh
+love chess-roulette.love
+```
+
+The game ships as two kinds of file: the `.lua` source files you can read and
+change, and one `chess-roulette.love` file that holds all of them.
 
 To run the tests you need Lua 5.1 (or LuaJIT):
 
@@ -27,10 +39,6 @@ lua5.1 test/run_chess.lua
 lua5.1 test/run_cards.lua
 lua5.1 test/run_core.lua
 ```
-
-On the web (Cupid, love.js) the game runs as is. `conf.lua` is kept small on
-purpose: the browser reads it before every other file. Keep the window size
-at 1000x800 or lower so the canvas fits a screen.
 
 ---
 
@@ -140,8 +148,10 @@ The profile screen shows all of it.
 ## 7. Files
 
 ```
-main.lua                 LÖVE callbacks only
+main.lua                 LÖVE callbacks only and touch input
 conf.lua                 window and title
+build.sh                 makes chess-roulette.love
+chess-roulette.love      all game files in one package
 assets/pieces/           the piece strip pictures
 assets/fonts/            the title font and its licence
 assets/sounds/           move, capture, click, card and shuffle sounds
@@ -170,9 +180,6 @@ test/run_cards.lua       card, match and bot tests
 test/run_core.lua        profile, settings, achievement, replay, campaign,
                          puzzle, new card and hint tests
 test/smoke_ui.lua        draws every screen with a fake love table
-docs/ARCHITECTURE.md     how the code fits together
-DESIGN.md                the design notes for the base game
-MASTERPROMPT.md          the prompt and skills used to build the game
 CREDITS.md               the CC0 asset sources
 ```
 
@@ -247,13 +254,15 @@ not a weekend job.
 
 ---
 
-## 12. Notes for the web build
+## 12. Notes for the .love package
 
-- Keep `conf.lua` small. It runs first, and an error stops everything.
-- Do not use LÖVE 12 functions. Cupid uses LÖVE 11.5 through love.js.
-- Do not use `goto` or `bit`. love.js runs Lua 5.1.
-- Browsers block audio until the first click. Click the canvas once.
-- The save folder is per browser and per game.
+- `main.lua` and `conf.lua` must stay in the top folder. LÖVE reads them first.
+- `build.sh` zips the game into `chess-roulette.love`. Run it after a change.
+- Keep the window at 1000x800. Many phones and tablets have a smaller screen.
+- Touch input works: a tap acts as a click.
+- Do not use LÖVE 12 functions.
+- Do not use `goto` or `bit`. The code must run as Lua 5.1.
+- The save folder is per game (`chess-roulette`).
 
 ---
 
