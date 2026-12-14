@@ -32,12 +32,22 @@ love chess-roulette.love
 The game ships as two kinds of file: the `.lua` source files you can read and
 change, and one `chess-roulette.love` file that holds all of them.
 
+The `.love` file also holds every picture, sound and font. LÖVE reads them from
+inside the package, so the game runs as one file.
+
 To run the tests you need Lua 5.1 (or LuaJIT):
+
+```
+lua5.1 test/all.lua
+```
+
+That one file runs all four test files. You can also run one of them:
 
 ```
 lua5.1 test/run_chess.lua
 lua5.1 test/run_cards.lua
 lua5.1 test/run_core.lua
+lua5.1 test/smoke_ui.lua
 ```
 
 ---
@@ -179,6 +189,7 @@ test/run_chess.lua       chess rules tests
 test/run_cards.lua       card, match and bot tests
 test/run_core.lua        profile, settings, achievement, replay, campaign,
                          puzzle, new card and hint tests
+test/all.lua             runs all four test files
 test/smoke_ui.lua        draws every screen with a fake love table
 CREDITS.md               the CC0 asset sources
 ```
