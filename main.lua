@@ -30,7 +30,21 @@ local function movePointer(x, y)
     end
 end
 
+-- The pictures, the sounds and the font live in assets.love. LÖVE does not
+-- mount a package that sits in the game folder by its name. So read the bytes
+-- and mount them from memory, at the top path, so "assets/..." still works.
+local function mountAssets()
+    if not (love.filesystem and love.filesystem.mount) then return end
+    if not (love.data and love.data.newFileData) then return end
+    local okRead, bytes = pcall(love.filesystem.read, "assets.love")
+    if not okRead or not bytes or #bytes == 0 then return end
+    local okData, filedata = pcall(love.data.newFileData, bytes, "assets.love")
+    if not okData or not filedata then return end
+    pcall(love.filesystem.mount, filedata, "", true)
+end
+
 function love.load()
+    mountAssets()
     App.load()
 end
 

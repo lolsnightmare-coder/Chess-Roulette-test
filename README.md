@@ -164,7 +164,8 @@ The profile screen shows all of it.
 ```
 main.lua                 LÖVE callbacks only and touch input
 conf.lua                 window and title
-build.sh                 makes chess-roulette.love
+build.sh                 makes assets.love and chess-roulette.love
+assets.love              the pictures, sounds and font
 chess-roulette.love      all game files in one package
 assets/pieces/           the piece strip pictures
 assets/fonts/            the title font and its licence
@@ -274,8 +275,15 @@ not a weekend job.
 Cupid (cupid.hackclub.com) is a web page that edits and runs a Lua game.
 The game is plain Lua and LÖVE 11.5. No JavaScript is needed or used.
 
-To put the game on Cupid, copy these into the editor and keep the folder names:
-`main.lua`, `conf.lua`, `src/` and `assets/`.
+To put the game on Cupid, the project holds two kinds of file:
+
+- `.lua` files for all the code: `main.lua`, `conf.lua` and `src/`.
+- `assets.love` for the pictures, the sounds and the font.
+
+`main.lua` reads `assets.love` at start and mounts it. After that the code finds
+`assets/pieces/w.png` as usual. If the mount does not work, the game still finds
+the loose `assets/` folder. So keep both in the project, or only `assets.love`
+in the editor and `assets/` on your machine.
 
 A few rules keep the game safe in that editor:
 
