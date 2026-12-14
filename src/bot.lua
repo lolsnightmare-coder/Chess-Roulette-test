@@ -30,6 +30,15 @@ function Bot.levelFor(elo)
     return best
 end
 
+-- Cupid runs the game in a browser, and that build has no LuaJIT. A deep
+-- search there takes seconds and stops the page. Keep the search short.
+local FAST = jit ~= nil
+
+function Bot.depthFor(level)
+    if FAST then return level.depth end
+    return math.min(level.depth, 3)
+end
+
 -- Material plus a small bonus for the number of moves.
 function Bot.evaluate(s, colour)
     if not s.board then return 0 end
@@ -130,11 +139,12 @@ function Bot.chooseMove(chess, colour, moves, elo)
 
     local bestMove = moves[1]
     local bestScore = -math.huge
+    local depth = Bot.depthFor(level)
     for _, move in ipairs(moves) do
         local nextState = Chess.applyMove(chess, move)
         if nextState then
             local score = -Bot.search(nextState, Chess.other(colour),
-                level.depth - 1, -math.huge, math.huge, 1)
+                depth - 1, -math.huge, math.huge, 1)
             score = score + math.random() * 6   -- tiny noise, no fixed play
             if score > bestScore then
                 bestScore, bestMove = score, move

@@ -265,7 +265,24 @@ not a weekend job.
 
 ---
 
-## 12. Notes for the .love package
+## 12. Cupid and the .love package
+
+Cupid (cupid.hackclub.com) runs the game in a browser with LÖVE 11.5.
+The browser has no LuaJIT, so the game is kept small and light:
+
+- All sounds load as `static`. The browser can play them at once.
+- There are no threads. The code never uses `love.thread`.
+- The bot cuts its search to three moves deep when LuaJIT is absent, so the
+  page stays fast at the 2000 Elo level.
+- A tap can send a touch event and a mouse event. `main.lua` uses one of them.
+- Sound starts after the first click on the game screen. This is a browser rule.
+- Saves stay in the browser storage of each player.
+- `conf.lua` sets the window size, because the browser cannot change it later.
+
+To put the game on Cupid, copy these into the editor and keep the folder names:
+`main.lua`, `conf.lua`, `src/` and `assets/`.
+
+For the `.love` package:
 
 - `main.lua` and `conf.lua` must stay in the top folder. LÖVE reads them first.
 - `build.sh` zips the game into `chess-roulette.love`. Run it after a change.
