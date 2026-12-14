@@ -51,7 +51,18 @@ function love.wheelmoved(dx, dy)
 end
 
 function love.keypressed(key)
-    App.keypressed(key)
+    if key == "f11" then
+        App.toggleFullscreen()
+    elseif key == "f12" then
+        App.screenshot()
+    else
+        App.keypressed(key)
+    end
+end
+
+-- Stop the game while the window is in the background.
+function love.focus(focused)
+    App.setFocus(focused)
 end
 
 -- Touch support: a finger press acts like a mouse click.

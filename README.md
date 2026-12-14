@@ -74,6 +74,10 @@ move 200.
 | P | Write the last game to `last_game.pgn` |
 | V | Show the replay after a game |
 | Wheel | Turn the codex pages |
+| F11 | Fullscreen on and off |
+| F12 | Save a screenshot (`screen1.png` in the save folder) |
+
+When the window loses focus, the game pauses. Click the window to go on.
 
 In two-player mode, the game asks you to pass the mouse before it shows the
 next player's hand.

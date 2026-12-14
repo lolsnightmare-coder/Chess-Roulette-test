@@ -47,6 +47,7 @@ local state = {
     toastTime = 0,
     codexPage = 1,
     tutorialPage = 1,
+    paused = false,      -- true while the window has no focus
 }
 
 -- Profiles and settings are small Lua tables in the save folder.
@@ -525,6 +526,31 @@ local function playClick(x, y)
     end
 end
 
+-- LÖVE extras -----------------------------------------------------------
+-- F11 toggles fullscreen. Some systems refuse it, so a failure is ignored.
+function App.toggleFullscreen()
+    if not (love.window and love.window.setFullscreen) then return end
+    local okFull, isFull = pcall(love.window.getFullscreen)
+    local okSet = pcall(love.window.setFullscreen, not (okFull and isFull))
+    if not okSet then toast("Fullscreen is not available here.") end
+end
+
+-- F12 writes the screen to the save folder as a PNG file.
+local shotCount = 0
+function App.screenshot()
+    if not love.graphics.captureScreenshot then return end
+    shotCount = shotCount + 1
+    local name = "screen" .. shotCount .. ".png"
+    local ok = pcall(love.graphics.captureScreenshot, name)
+    if ok then toast("Screenshot saved as " .. name)
+    else toast("Could not take a screenshot.") end
+end
+
+-- The game waits while the window has no focus, so the bot and the clock stop.
+function App.setFocus(focused)
+    state.paused = not focused
+end
+
 function App.mousepressed(x, y, button)
     if button ~= 1 then return end
 
@@ -720,6 +746,7 @@ local function botPick()
 end
 
 function App.update(dt)
+    if state.paused then return end
     if state.slide then
         state.slide.t = state.slide.t - dt
         if state.slide.t <= 0 then state.slide = nil end
@@ -887,6 +914,15 @@ local function drawPlay()
             0, h / 2 - 10, w, "center")
     elseif m.pending then
         Hand.drawDraft(m.pending)
+    end
+
+    if state.paused then
+        local w2, h2 = love.graphics.getDimensions()
+        love.graphics.setColor(0, 0, 0, 0.6)
+        love.graphics.rectangle("fill", 0, 0, w2, h2)
+        Widgets.label("Paused", 0, h2 / 2 - 30, w2, "center", Theme.big)
+        Widgets.small("Click the window to go on.", 0, h2 / 2 + 20, w2,
+            Theme.dim, "center")
     end
 end
 
