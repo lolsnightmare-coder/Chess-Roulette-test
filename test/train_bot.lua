@@ -98,14 +98,16 @@ local STEPS = {
     {"isolated", 5}, {"isolated", -5},
     {"passed", 0.2}, {"passed", -0.2},
     {"rookOpen", 5}, {"rookOpen", -5},
+    {"rook7", 5}, {"rook7", -5},
+    {"connected", 4}, {"connected", -4},
 }
 
 local function fmt(w)
     return string.format(
         "pst=%.2f, bishopPair=%d, doubled=%d, isolated=%d, "
-        .. "passed=%.2f, rookOpen=%d, rookSemi=%d, shield=%d",
+        .. "passed=%.2f, rookOpen=%d, rookSemi=%d, rook7=%d, connected=%d, shield=%d",
         w.pst, w.bishopPair, w.doubled, w.isolated,
-        w.passed, w.rookOpen, w.rookSemi, w.shield)
+        w.passed, w.rookOpen, w.rookSemi, w.rook7, w.connected, w.shield)
 end
 
 local champion = copyW(base)
@@ -152,6 +154,7 @@ print("")
 print("Put this in Bot.W in src/bot.lua:")
 print(string.format(
     "pst = %.2f, bishopPair = %d, doubled = %d, isolated = %d, passed = %.2f, "
-    .. "rookOpen = %d, rookSemi = %d, shield = %d",
+    .. "rookOpen = %d, rookSemi = %d, rook7 = %d, connected = %d, shield = %d",
     champion.pst, champion.bishopPair, champion.doubled, champion.isolated,
-    champion.passed, champion.rookOpen, champion.rookSemi, champion.shield))
+    champion.passed, champion.rookOpen, champion.rookSemi, champion.rook7,
+    champion.connected, champion.shield))

@@ -462,5 +462,49 @@ end
 ok("a long game keeps a small undo stack", m ~= nil and #m.prior <= 1,
     m and #m.prior)
 
+-- Stockfish-style evaluation and search --------------------------------
+
+-- Rook on the 7th rank scores higher than the same rook on the 1st rank.
+local rook7 = Chess.fromFen("4k3/R7/8/8/8/8/8/4K3 w - - 0 1")
+local rook1 = Chess.fromFen("4k3/8/8/8/8/8/8/R3K3 w - - 0 1")
+ok("a rook on the 7th rank gets a bonus",
+    Bot.evaluate(rook7, "w") > Bot.evaluate(rook1, "w"),
+    Bot.evaluate(rook7, "w") .. " vs " .. Bot.evaluate(rook1, "w"))
+
+-- Two joined pawns score higher than one pawn plus its material value.
+local linked = Chess.fromFen("4k3/8/8/8/8/8/PP6/4K3 w - - 0 1")
+local lone = Chess.fromFen("4k3/8/8/8/8/8/P7/4K3 w - - 0 1")
+ok("connected pawns get a bonus",
+    Bot.evaluate(linked, "w") - Bot.evaluate(lone, "w") > 120,
+    Bot.evaluate(linked, "w") - Bot.evaluate(lone, "w"))
+
+-- The search returns a draw score after the game move limit.
+local drawBoard = Chess.fromFen("4k3/8/8/8/8/8/8/R3K3 w - - 0 201")
+ok("the search sees the move-limit draw",
+    Bot.search(drawBoard, "w", 2, -math.huge, math.huge, 0) == 0)
+
+-- The new pruning does not stop the bot from taking a loose rook.
+local loose = Chess.fromFen("r3k3/8/8/8/8/8/8/R3K3 w - - 0 1")
+math.randomseed(1)
+local looseMove = Bot.chooseMove(loose, "w", Chess.moves(loose), 600)
+ok("the bot takes a loose rook with the new search", looseMove
+    and Chess.squareName(looseMove.from) == "a1"
+    and Chess.squareName(looseMove.to) == "a8",
+    looseMove and (Chess.squareName(looseMove.from) .. Chess.squareName(looseMove.to)))
+
+-- Regression: at a shallow quiescence the bot once picked 9.Ke2 and gave
+-- back a winning knight. 9.c2c3 wins the bishop on b4 or saves the knight.
+Bot.QDEPTH = 1
+local tactic2 = Chess.fromMoves({"e2e4", "e7e5", "g1f3", "b8c6", "d2d4",
+    "e5d4", "f3d4", "g8f6", "d4c6", "b7c6", "b1c3", "d7d5", "e4e5",
+    "f6e4", "c3e4", "f8b4"})
+local fastMove = Bot.chooseMove(tactic2, "w", Chess.moves(tactic2),
+    {depth = 2, choices = 1, window = 0})
+Bot.QDEPTH = 4
+ok("the bot saves the knight and attacks the bishop", fastMove
+    and Chess.squareName(fastMove.from) == "c2"
+    and Chess.squareName(fastMove.to) == "c3",
+    fastMove and (Chess.squareName(fastMove.from) .. Chess.squareName(fastMove.to)))
+
 print(string.format("\n%d passed, %d failed", pass, fail))
 os.exit(fail == 0 and 0 or 1)

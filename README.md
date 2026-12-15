@@ -114,9 +114,12 @@ Open the CARD CODEX screen on the title screen to read all 53 cards.
 Pick a level: 600, 900, 1200, 1600 or 2000 Elo. The bot opens with an opening
 book of 43 main lines, so it plays normal openings such as the Italian, the
 Ruy Lopez, the Sicilian and the Queen's Gambit. It scores positions with piece
-squares, pawn structure, rook files, the bishop pair and king safety. It
-searches deeper at higher levels. Low levels pick from a small pool of
-near-best moves. No level picks a random move.
+squares, pawn structure, rook files, the 7th rank, the bishop pair and king
+safety. The king score blends from midgame to endgame as pieces leave the
+board. It searches deeper at higher levels and uses ideas from Stockfish:
+null move pruning, late move reductions, futility pruning and principal
+variation search. Low levels pick from a small pool of near-best moves. No
+level picks a random move.
 
 Before it moves, it scores every card in its hand and every legal move. A card
 costs the turn, so the bot uses an ability only when the result is clearly
@@ -197,7 +200,7 @@ src/ui/screens.lua       profile, settings, achievements, codex, campaign,
                          puzzles, tutorial and replay screens
 src/ui/app.lua           screen router, input, bot turns, results
 test/run_chess.lua       chess rules tests
-test/run_cards.lua       card, match and bot tests (87 tests)
+test/run_cards.lua       card, match and bot tests (92 tests)
 test/train_bot.lua       self-play training for the bot weights
 test/run_core.lua        profile, settings, achievement, replay, campaign,
                          puzzle, new card and hint tests
@@ -247,8 +250,8 @@ a person can read and edit them.
 | Test file | Checks |
 | --- | --- |
 | `run_chess.lua` | 32 chess rule tests |
-| `run_cards.lua` | 87 card, match, save, opening and bot tests |
-| `run_core.lua` | 66 profile, settings, achievement, replay, campaign, puzzle, new card and hint tests |
+| `run_cards.lua` | 92 card, match, save, opening and bot tests |
+| `run_core.lua` | 67 profile, settings, achievement, replay, campaign, puzzle, new card and hint tests |
 | `smoke_ui.lua` | 22 screen and click tests with a fake LÖVE table |
 
 The tests use plain Lua 5.1. They do not need LÖVE, a window or a sound card.
@@ -265,12 +268,16 @@ debugging:
 | Chess rules and tests | 14 |
 | Cards: data, effects, targets, tests | 12 |
 | Match state, effects, clock, save | 8 |
-| Bot: search, levels, card use | 9 |
+| Bot: search, levels, card use | 11 |
+| Opening book | 2.5 |
 | UI: board, hand, menu, screens | 16 |
-| Profile, achievements, settings | 6 |
-| Campaign, puzzles, replay, hints | 7 |
-| Assets, credits, docs, polish | 8 |
-| Total | 80 |
+| Profile, achievements, settings | 4.5 |
+| Campaign, puzzles, replay, hints | 6 |
+| Test runner, trainer, fake LÖVE tests | 7 |
+| main.lua, conf.lua, build script | 1.5 |
+| Docs | 2 |
+| Assets, credits, polish | 4.5 |
+| Total | 89 |
 
 The real time depends on the person. A first game with this many systems is
 not a weekend job.

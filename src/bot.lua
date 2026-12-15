@@ -54,6 +54,8 @@ Bot.W = {
     passed = 1.0,
     rookOpen = 15,
     rookSemi = 8,
+    rook7 = 20,
+    connected = 8,
     shield = 10,
 }
 
@@ -159,7 +161,9 @@ local function rankOf(sq) return math.floor((sq - 1) / 8) + 1 end
 
 -- Board score for one side: material, piece squares, pawn structure, rook
 -- files, bishop pair and a pawn shield for the king. Positive is good.
-local function sideEval(board, colour, endgame)
+-- `phase` runs from 0 (endgame) to 256 (midgame), so the score moves slowly
+-- from one game stage to the next, like the tapered eval in Stockfish.
+local function sideEval(board, colour, phase)
     local W = Bot.W
     local score = 0
     local pawns = {}
@@ -191,7 +195,11 @@ local function sideEval(board, colour, endgame)
                     local pst = PST[kind]
                     if pst then score = score + (pst[idx] or 0) * W.pst end
                     if kind == "b" then bishops = bishops + 1
-                    elseif kind == "r" then rooks[#rooks + 1] = fileOf(sq) end
+                    elseif kind == "r" then
+                        local rel = colour == "w" and rankOf(sq) or (9 - rankOf(sq))
+                        if rel == 7 then score = score + W.rook7 end
+                        rooks[#rooks + 1] = fileOf(sq)
+                    end
                 end
             elseif kind == "p" then
                 local f, r = fileOf(sq), rankOf(sq)
@@ -201,12 +209,13 @@ local function sideEval(board, colour, endgame)
         end
     end
 
+    local eg = 1 - phase / 256
     if king then
         local idx = colour == "w" and
             ((king.rank - 1) * 8 + king.file)
             or (((9 - king.rank) - 1) * 8 + king.file)
-        local tableKing = endgame and PST.ke or PST.km
-        score = score + tableKing[idx] * W.pst
+        local k = PST.km[idx] + (PST.ke[idx] - PST.km[idx]) * eg
+        score = score + k * W.pst
     end
     if bishops >= 2 then score = score + W.bishopPair end
 
@@ -214,11 +223,22 @@ local function sideEval(board, colour, endgame)
         local n = pawnFiles[f] or 0
         if n > 1 then score = score + W.doubled * (n - 1) end
     end
+    local function pawnNear(file, rank)
+        local list = file >= 1 and file <= 8 and pawnAt[file]
+        if not list then return false end
+        for i = 1, #list do
+            if list[i] >= rank - 1 and list[i] <= rank + 1 then return true end
+        end
+        return false
+    end
     for _, p in ipairs(pawns) do
         local f, r = p.file, p.rank
         local left = f > 1 and (pawnFiles[f - 1] or 0) or 0
         local right = f < 8 and (pawnFiles[f + 1] or 0) or 0
         if left == 0 and right == 0 then score = score + W.isolated end
+        if pawnNear(f - 1, r) or pawnNear(f + 1, r) then
+            score = score + W.connected
+        end
         local passed = true
         for df = -1, 1 do
             local file = f + df
@@ -235,7 +255,7 @@ local function sideEval(board, colour, endgame)
         if passed then
             local rel = colour == "w" and r or (9 - r)
             local bonus = (PASSED[rel] or 0) * W.passed
-            if endgame then bonus = bonus * 1.5 end
+            bonus = bonus * (1 + 0.5 * eg)
             score = score + bonus
         end
     end
@@ -268,22 +288,25 @@ local function sideEval(board, colour, endgame)
     return score
 end
 
+-- Piece values decide the board phase. Pawns and kings do not count.
+local PHASE = {n = 1, b = 1, r = 2, q = 4}
+
 -- Static evaluation from the point of view of `colour`.
 function Bot.evaluate(s, colour)
     if not s or not s.board then return 0 end
-    local heavy = 0
+    local phase = 0
     for sq = 1, 64 do
         local piece = s.board[sq]
         if piece then
-            local kind = Chess.typeOf(piece)
-            if kind ~= "p" and kind ~= "k" then
-                heavy = heavy + (Bot.VALUE[kind] or 0)
-            end
+            phase = phase + (PHASE[Chess.typeOf(piece)] or 0)
         end
     end
-    local endgame = heavy <= 1400
-    local white = sideEval(s.board, "w", endgame)
-    local black = sideEval(s.board, "b", endgame)
+    -- The start position has 24 phase points. `phase` is 0 in the endgame
+    -- and 256 in the midgame.
+    if phase > 24 then phase = 24 end
+    phase = phase * 256 / 24
+    local white = sideEval(s.board, "w", phase)
+    local black = sideEval(s.board, "b", phase)
     if colour == "w" then return white - black end
     return black - white
 end
@@ -293,7 +316,7 @@ Bot.QDEPTH = 4
 
 local function newCtx(limit)
     return {
-        killer1 = {}, killer2 = {}, history = {},
+        killer1 = {}, killer2 = {}, history = {}, nullPly = -1,
         nodes = 0, maxNodes = limit or Bot.MAX_NODES or 120000,
         aborted = false,
     }
@@ -345,6 +368,7 @@ function quiesce(ctx, s, colour, alpha, beta, depth, ply)
         if s.winner == colour then return Bot.WIN - ply end
         return -Bot.WIN + ply
     end
+    if s.fullmove and s.fullmove > Chess.DRAW_MOVE then return 0 end
     if ctx.nodes >= ctx.maxNodes then
         ctx.aborted = true
         return Bot.evaluate(s, colour)
@@ -381,11 +405,31 @@ function quiesce(ctx, s, colour, alpha, beta, depth, ply)
     return alpha
 end
 
+-- True when `colour` has a knight, bishop, rook or queen on the board.
+-- Null move pruning is unsafe without a heavy piece that can make a threat.
+local function hasNonPawn(s, colour)
+    for sq = 1, 64 do
+        local piece = s.board[sq]
+        if piece and Chess.colourOf(piece) == colour then
+            local kind = Chess.typeOf(piece)
+            if kind ~= "p" and kind ~= "k" then return true end
+        end
+    end
+    return false
+end
+
+-- Search with the Stockfish ideas: null move pruning, late move reductions,
+-- futility pruning and principal variation search. Weak levels still get
+-- exact scores for their near-best pools.
+-- A reverse futility rule (cut a node when the static score is far above
+-- beta) was tried and removed. At a shallow depth it cut moves that win a
+-- bishop, so the bot gave back a winning knight.
 function negamax(ctx, s, colour, depth, alpha, beta, ply)
     if s.winner then
         if s.winner == colour then return Bot.WIN - ply end
         return -Bot.WIN + ply
     end
+    if s.fullmove and s.fullmove > Chess.DRAW_MOVE then return 0 end
     if ctx.aborted or ctx.nodes >= ctx.maxNodes then
         ctx.aborted = true
         return Bot.evaluate(s, colour)
@@ -394,29 +438,94 @@ function negamax(ctx, s, colour, depth, alpha, beta, ply)
     if depth <= 0 then
         return quiesce(ctx, s, colour, alpha, beta, Bot.QDEPTH, ply)
     end
+
+    local wide = beta > -Bot.WIN / 2 and beta < Bot.WIN / 2
+
+    -- Null move pruning: let the foe move twice. If the foe still beats
+    -- beta, the real best move will do at least as well.
+    if depth >= 3 and ply > 0 and ctx.nullPly ~= ply - 1 and wide
+        and hasNonPawn(s, colour) then
+        local ev = Bot.evaluate(s, colour)
+        if ev >= beta then
+            local prevNull = ctx.nullPly
+            ctx.nullPly = ply
+            local nullState = {
+                board = s.board, turn = Chess.other(colour),
+                castling = s.castling, ep = nil,
+                fullmove = s.fullmove, winner = s.winner,
+            }
+            local score = -negamax(ctx, nullState, Chess.other(colour),
+                depth - 3, -beta, -beta + 1, ply + 1)
+            ctx.nullPly = prevNull
+            if not ctx.aborted and score >= beta then return beta end
+        end
+    end
+
     local moves = Chess.moves(s)
     if #moves == 0 then return Bot.evaluate(s, colour) end
     orderMoves(ctx, moves, ply)
+
+    -- At the frontier, a quiet move that is far below alpha cannot help.
+    local stand = nil
+    if depth == 1 and alpha > -Bot.WIN / 2 and alpha < Bot.WIN / 2 then
+        stand = Bot.evaluate(s, colour)
+    end
+
     local best = -math.huge
+    local count = 0
     for _, move in ipairs(moves) do
-        local nextState = Chess.applyMove(s, move)
-        if nextState then
-            local score = -negamax(ctx, nextState, Chess.other(colour),
-                depth - 1, -beta, -alpha, ply + 1)
-            if score > best then best = score end
-            if best > alpha then alpha = best end
-            if ctx.aborted then break end
-            if alpha >= beta then
-                if not move.capture then
-                    local k1 = ctx.killer1[ply]
-                    if not (k1 and k1.from == move.from and k1.to == move.to) then
-                        ctx.killer2[ply] = k1
-                        ctx.killer1[ply] = move
+        local quiet = not move.capture and not move.promo
+        local prune = false
+        if stand and quiet and count > 0
+            and stand + 130 + (count > 6 and 60 or 0) <= alpha then
+            prune = true
+        end
+        if not prune then
+            local nextState = Chess.applyMove(s, move)
+            if nextState then
+                count = count + 1
+                local newDepth = depth - 1
+                local score
+                if count == 1 then
+                    -- The first move gets the full window.
+                    score = -negamax(ctx, nextState, Chess.other(colour),
+                        newDepth, -beta, -alpha, ply + 1)
+                else
+                    -- Late move reductions: quiet moves near the end of the
+                    -- list get a shallower look first.
+                    local reduce = 0
+                    if quiet and depth >= 3 and count > 3 then
+                        reduce = 1
+                        if depth >= 4 and count > 7 then reduce = 2 end
                     end
-                    local key = move.from * 64 + move.to
-                    ctx.history[key] = (ctx.history[key] or 0) + depth * depth
+                    score = -negamax(ctx, nextState, Chess.other(colour),
+                        newDepth - reduce, -alpha - 1, -alpha, ply + 1)
+                    if reduce > 0 and score > alpha and not ctx.aborted then
+                        score = -negamax(ctx, nextState, Chess.other(colour),
+                            newDepth, -beta, -alpha, ply + 1)
+                    elseif reduce == 0 and score > alpha and score < beta
+                        and not ctx.aborted then
+                        -- Principal variation search: re-search with the
+                        -- full window only when the null window failed high.
+                        score = -negamax(ctx, nextState, Chess.other(colour),
+                            newDepth, -beta, -alpha, ply + 1)
+                    end
                 end
-                break
+                if score > best then best = score end
+                if best > alpha then alpha = best end
+                if ctx.aborted then break end
+                if alpha >= beta then
+                    if not move.capture then
+                        local k1 = ctx.killer1[ply]
+                        if not (k1 and k1.from == move.from and k1.to == move.to) then
+                            ctx.killer2[ply] = k1
+                            ctx.killer1[ply] = move
+                        end
+                        local key = move.from * 64 + move.to
+                        ctx.history[key] = (ctx.history[key] or 0) + depth * depth
+                    end
+                    break
+                end
             end
         end
     end
@@ -449,7 +558,7 @@ local function rootSearch(chess, colour, moves, maxDepth, exactAll)
     for i = 1, #moves do ordered[i] = moves[i] end
     local final = {}
     for d = 1, math.max(maxDepth, 1) do
-        ctx.killer1, ctx.killer2 = {}, {}
+        ctx.killer1, ctx.killer2, ctx.nullPly = {}, {}, -1
         local scored = {}
         local complete = true
         local alpha = -math.huge
