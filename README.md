@@ -3,9 +3,10 @@
 Chess Roulette is chess with hidden cards. You win by taking the enemy king.
 There is no check and no checkmate. If a piece can take the king, the game ends.
 
-The game has a bot with five Elo levels, a two-player mode, a card system with
-53 cards, a campaign, six puzzles, achievements, a profile with a rating, a
-replay with PGN export, themes and a settings screen.
+The game is single player. You play against a bot with five Elo levels, and
+there is no network code. It has a card system with 53 cards, a campaign, six
+puzzles, achievements, a profile with a rating, a replay with PGN export,
+themes and a settings screen. Everything runs locally on your machine.
 
 The code is split into small files. All the game logic is plain Lua, so the
 tests run without LÖVE. The pictures and sounds are CC0. See `CREDITS.md`.
@@ -79,9 +80,6 @@ move 200.
 
 When the window loses focus, the game pauses. Click the window to go on.
 
-In two-player mode, the game asks you to pass the mouse before it shows the
-next player's hand.
-
 ---
 
 ## 3. The cards
@@ -114,12 +112,12 @@ Open the CARD CODEX screen on the title screen to read all 53 cards.
 
 ### Bot game
 Pick a level: 600, 900, 1200, 1600 or 2000 Elo. The bot searches deeper at
-higher levels and blunders less. It uses its own cards when a card wins
-material or saves its king. It never reads your hand.
-
-### Two players
-Two people share one screen. The game hides the next hand until you press.
-Each player uses their own cards. This mode does not change your rating.
+higher levels and blunders less. Before it moves, it scores every card in its
+hand and every legal move. A card costs the turn, so the bot uses an ability
+only when the result is better than its best move. A free card costs nothing,
+so it uses one when the position gets better. A curse hurts the bot, so it
+does not play one. The bot never reads your hand. You are always White and
+move first.
 
 ### Campaign
 Eight stages, from 600 to 2200 Elo. Win a stage to open the next one. Cards
@@ -240,7 +238,7 @@ a person can read and edit them.
 | Test file | Checks |
 | --- | --- |
 | `run_chess.lua` | 32 chess rule tests |
-| `run_cards.lua` | 73 card, match, save and bot tests |
+| `run_cards.lua` | 78 card, match, save and bot tests |
 | `run_core.lua` | 66 profile, settings, achievement, replay, campaign, puzzle, new card and hint tests |
 | `smoke_ui.lua` | 22 screen and click tests with a fake LÖVE table |
 

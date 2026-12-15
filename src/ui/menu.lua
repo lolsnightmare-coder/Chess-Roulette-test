@@ -18,7 +18,7 @@ local PLAY = {x = 72, y = 248, w = 336, h = 64}
 local CAMPAIGN = {x = 72, y = 328, w = 162, h = 48}
 local PUZZLES = {x = 246, y = 328, w = 162, h = 48}
 local CARDS = {x = 72, y = 490, w = 162, h = 44}
-local MODE = {x = 246, y = 490, w = 162, h = 44}
+local HINTS = {x = 246, y = 490, w = 162, h = 44}
 local LINKS = {
     {"profile", "Profile"},
     {"achievements", "Achievements"},
@@ -44,7 +44,7 @@ local function build()
         add("elo", elo, {x = 72 + (i - 1) * 68, y = 426, w = 60, h = 40})
     end
     add("cards", true, CARDS)
-    add("mode", true, MODE)
+    add("hints", true, HINTS)
     for i, link in ipairs(LINKS) do
         add(link[1], true, {x = 72 + (i - 1) * 144, y = 714, w = 132, h = 42})
     end
@@ -102,8 +102,8 @@ function Menu.draw(state)
 
     Widgets.button(CARDS, state.cardsOn and "Cards: on" or "Cards: off",
         state.cardsOn)
-    Widgets.button(MODE, state.twoPlayer and "Two players" or "Against bot",
-        true)
+    Widgets.button(HINTS, state.settings.showHints and "Hints: on" or "Hints: off",
+        state.settings.showHints)
 
     Widgets.rule(72, 566, 336, Theme.line)
     Widgets.small("Win by taking the king.", 72, 582, 340)

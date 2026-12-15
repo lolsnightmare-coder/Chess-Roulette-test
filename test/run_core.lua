@@ -56,7 +56,7 @@ ok("the rating has a floor", Profile.newRating(
 
 local q = Profile.new()
 local _, summary = Profile.finishGame(q, {
-    result = "w", colour = "w", opponentElo = 1200,
+    result = "w", colour = "w", botElo = 1200,
     moves = 24, cardsUsed = 0,
 })
 ok("a win makes one win", q.wins == 1 and q.games == 1)
@@ -65,7 +65,7 @@ ok("a win adds XP", q.xp > 0, q.xp)
 ok("a quick clean win is a flag", q.flags.wonFast and q.flags.wonWithoutCards)
 ok("the summary says the player won", summary.won == true)
 
-Profile.finishGame(q, {result = "b", colour = "w", opponentElo = 1200})
+Profile.finishGame(q, {result = "b", colour = "w", botElo = 1200})
 ok("a loss clears the streak", q.streak == 0)
 
 local xpProfile = Profile.new()
@@ -79,7 +79,7 @@ ok("the best streak is kept", saved.bestStreak == 1)
 
 -- Achievements -----------------------------------------------------------
 local a = Profile.new()
-Profile.finishGame(a, {result = "w", colour = "w", opponentElo = 900, moves = 40})
+Profile.finishGame(a, {result = "w", colour = "w", botElo = 900, moves = 40})
 local newOnes = Achievements.check(a)
 local ids = {}
 for _, def in ipairs(newOnes) do ids[def.id] = true end

@@ -298,6 +298,46 @@ math.randomseed(7)
 local afterBot = Bot.tryUseCard(m, "b", 1600)
 ok("bot uses demolish to win material", afterBot and afterBot.chess.board[sq("d5")] == nil)
 
+-- A curse hurts the bot, so it keeps the curse and plays a move.
+m = matchWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1",
+    {w = {}, b = {"skip"}})
+math.randomseed(11)
+local actState, actKind = Bot.act(m, "b", 1600)
+ok("bot does not play a curse", actState ~= nil and actKind == "move"
+    and actState.lastCard == nil, actKind)
+ok("bot try-use keeps a curse in the hand",
+    Bot.tryUseCard(m, "b", 1600) == nil)
+
+-- A free card that adds a piece is worth using before the move.
+m = matchWith("4k3/8/8/8/8/8/8/4K3 w - - 0 1", {w = {"revive"}, b = {}})
+m.lost.w = {{piece = "wq", sq = sq("d5")}}
+math.randomseed(7)
+afterBot = Bot.tryUseCard(m, "w", 1600)
+local revived = afterBot ~= nil
+if revived then
+    revived = false
+    for s = 1, 64 do
+        if afterBot.chess.board[s] == "wq" and Chess.fileOf(s) == Chess.fileOf(sq("d5")) then
+            revived = true
+        end
+    end
+end
+ok("bot uses a free revive to bring back a queen", revived)
+
+-- A card that costs the turn is not used when a move is better.
+m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = {"shield"}, b = {}})
+math.randomseed(7)
+actState, actKind = Bot.act(m, "w", 1200)
+ok("bot plays a move when the card costs the turn", actState ~= nil
+    and actKind == "move" and #actState.hands.w == 1, actKind)
+
+-- The draft picks an ability before a curse.
+m = Match.new()
+m.pending = {colour = "w", cards = {"anchored", "silence", "skip"}}
+math.randomseed(7)
+ok("bot keeps an ability over a curse in the draft",
+    Bot.chooseDraft(m, 1200) == 2, Bot.chooseDraft(m, 1200))
+
 
 -- Regression tests --------------------------------------------------------
 -- Bunker blocks a king capture on the next enemy turn.

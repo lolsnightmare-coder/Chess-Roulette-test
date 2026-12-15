@@ -26,8 +26,6 @@ local state = {
     screen = "menu",
     elo = 1200,
     cardsOn = true,
-    twoPlayer = false,
-    passStep = nil,      -- "show" = press to reveal the next player's hand
     handAnim = 0,        -- seconds left of the hand draw animation
     game = nil,
     selected = nil,
@@ -35,7 +33,7 @@ local state = {
     message = nil,
     messageTime = 0,
     botWait = 0,
-    playMode = "bot",    -- bot, two, campaign, puzzle
+    playMode = "bot",    -- bot, campaign, puzzle
     stageIndex = nil,
     puzzleId = nil,
     settings = Settings.new(),
@@ -127,8 +125,6 @@ local function newReplay(mode, stage, puzzle)
         blackName = stage.name .. " (" .. stage.elo .. ")"
     elseif mode == "puzzle" and puzzle then
         blackName = "Puzzle: " .. puzzle.name
-    elseif mode == "two" then
-        blackName = "Player 2"
     end
     return Replay.new({
         white = "You", black = blackName,
@@ -148,7 +144,6 @@ local function startGame(mode, opts)
     state.game = Match.new({cards = cards, fen = opts.fen})
     state.selected = nil
     state.cardStep = nil
-    state.passStep = nil
     state.handAnim = 0
     state.slide = nil
     state.botWait = state.settings.fastBot and 0.2 or 0.8
@@ -160,14 +155,11 @@ local function startGame(mode, opts)
     if opts.puzzleId then puzzle = Puzzles.byId[opts.puzzleId] end
     state.replay = newReplay(mode, stage, puzzle)
     state.screen = "play"
-    if mode == "two" and state.game.pending then
-        state.passStep = "show"
-    end
     applyVolume()
 end
 
 local function startBot()
-    startGame(state.twoPlayer and "two" or "bot", {
+    startGame("bot", {
         cards = state.cardsOn,
     })
 end
@@ -212,22 +204,15 @@ local function backToMenu()
     state.game = nil
     state.selected = nil
     state.cardStep = nil
-    state.passStep = nil
     state.slide = nil
     saveProfile()
 end
 
 local function handColour()
-    if state.playMode == "two" or state.playMode == "puzzle" then
+    if state.playMode == "puzzle" then
         return state.game.chess.turn
     end
     return "w"
-end
-
-local function finishPending()
-    if state.playMode == "two" and state.game.pending then
-        state.passStep = "show"
-    end
 end
 
 -- Record one move in the replay and in the game stats.
@@ -275,28 +260,22 @@ local function finishIfOver()
     state.replay.meta.result = replayResult
 
     local won = result == state.playerColour
-    if state.playMode ~= "two" then
-        local opponentElo = state.elo
-        if state.playMode == "campaign" then
-            local stage = Campaign.stage(state.stageIndex)
-            opponentElo = stage and stage.elo or state.elo
-        elseif state.playMode == "puzzle" then
-            opponentElo = state.profile.rating
-        end
-        local _, summary = Profile.finishGame(state.profile, {
-            result = result, colour = state.playerColour,
-            opponentElo = opponentElo,
-            moves = state.stats.moves, cardsUsed = state.stats.cards,
-            usedCurse = state.stats.usedCurse,
-        })
-        if summary.delta ~= 0 then
-            toast("Rating " .. (summary.delta > 0 and "+" or "")
-                .. summary.delta .. "  ->  " .. summary.rating)
-        end
-    else
-        -- Two-player games do not change the rating. The file keeps one record.
-        state.profile.games = state.profile.games + 1
-        if result == "draw" then state.profile.draws = state.profile.draws + 1 end
+    local botElo = state.elo
+    if state.playMode == "campaign" then
+        local stage = Campaign.stage(state.stageIndex)
+        botElo = stage and stage.elo or state.elo
+    elseif state.playMode == "puzzle" then
+        botElo = state.profile.rating
+    end
+    local _, summary = Profile.finishGame(state.profile, {
+        result = result, colour = state.playerColour,
+        botElo = botElo,
+        moves = state.stats.moves, cardsUsed = state.stats.cards,
+        usedCurse = state.stats.usedCurse,
+    })
+    if summary.delta ~= 0 then
+        toast("Rating " .. (summary.delta > 0 and "+" or "")
+            .. summary.delta .. "  ->  " .. summary.rating)
     end
 
     if state.playMode == "campaign" and won then
@@ -392,8 +371,9 @@ local function menuClick(hit)
         state.elo = hit.value
     elseif kind == "cards" then
         state.cardsOn = not state.cardsOn
-    elseif kind == "mode" then
-        state.twoPlayer = not state.twoPlayer
+    elseif kind == "hints" then
+        state.settings.showHints = not state.settings.showHints
+        saveSettings()
     elseif kind == "play" then
         startBot()
     elseif kind == "campaign" then
@@ -463,18 +443,11 @@ local function playClick(x, y)
                 Assets.play("shuffle", state.settings.volume)
                 state.botWait = state.settings.fastBot and 0.2 or 0.8
                 state.handAnim = state.settings.animations and 0.35 or 0
-                finishPending()
                 finishIfOver()
             else
                 say(err)
             end
         end
-        return
-    end
-
-    if state.passStep == "show" then
-        state.passStep = nil
-        Assets.play("click", state.settings.volume)
         return
     end
 
@@ -650,13 +623,14 @@ loadGame = function()
     state.elo = data.elo or 1200
     state.cardsOn = m.cardsOn
     state.playMode = data.playMode or "bot"
+    if state.playMode == "two" then state.playMode = "bot" end
     state.stageIndex = data.stageIndex
     state.puzzleId = data.puzzleId
     state.selected = nil
     state.cardStep = nil
     state.finished = false
     state.stats = {moves = 0, cards = 0, usedCurse = false}
-    state.playerColour = m.chess.turn
+    state.playerColour = "w"
     state.replay = newReplay(state.playMode, nil, nil)
     state.screen = "play"
     say("Game loaded.")
@@ -711,38 +685,31 @@ end
 
 -- Bot -------------------------------------------------------------------
 local function botPick()
-    local m = state.game
-    if m.chess.turn ~= "b" or m.pending then return end
-    local afterCard = Bot.tryUseCard(m, "b", state.elo)
-    if afterCard then
-        recordCard(m, afterCard)
-        state.game = afterCard
+    local before = state.game
+    if before.chess.turn ~= "b" or before.pending then return end
+    local nextState, kind = Bot.act(before, "b", state.elo)
+    if not nextState then return end
+    state.game = nextState
+    if kind == "card" then
+        recordCard(before, nextState)
         Assets.play("card", state.settings.volume)
-        if afterCard.message then say(afterCard.message) end
+        if nextState.message then say(nextState.message) end
         finishIfOver()
         return
     end
-    local moves = Match.legalMoves(m)
-    local move = Bot.chooseMove(m.chess, "b", moves, state.elo)
-    if move then
-        local before = m
-        local nextState, err = Match.playMove(before, move.from, move.to, move.promo)
-        if nextState then
-            local captured = before.chess.board[move.to] ~= nil
-            recordMove(before, nextState)
-            Assets.play(captured and "capture" or "move",
-                state.settings.volume)
-            state.game = nextState
-            if state.settings.animations then
-                state.slide = {from = move.from, to = move.to,
-                    piece = before.chess.board[move.from],
-                    t = 0.14, duration = 0.14}
-            end
-            finishIfOver()
-            return
+    local last = nextState.lastMove
+    if last then
+        local captured = before.chess.board[last.to] ~= nil
+        recordMove(before, nextState)
+        Assets.play(captured and "capture" or "move",
+            state.settings.volume)
+        if state.settings.animations then
+            state.slide = {from = last.from, to = last.to,
+                piece = before.chess.board[last.from],
+                t = 0.14, duration = 0.14}
         end
-        if err then say(err) end
     end
+    finishIfOver()
 end
 
 function App.update(dt)
@@ -771,7 +738,8 @@ function App.update(dt)
             state.botWait = state.botWait - dt
             if state.botWait <= 0 then
                 local before = m
-                local index = math.random(#m.pending.cards)
+                local index = Bot.chooseDraft(before, state.elo)
+                    or math.random(#m.pending.cards)
                 local nextState = Match.pickDraft(before, index)
                 if nextState then
                     recordDraft(before, index)
@@ -783,7 +751,6 @@ function App.update(dt)
         return
     end
 
-    if state.passStep == "show" then return end
     if (state.playMode == "bot" or state.playMode == "campaign")
         and m.chess.turn == "b" then
         state.botWait = state.botWait - dt
@@ -800,18 +767,13 @@ local function statusLine(m)
     if result == "draw" then
         return "Draw at move " .. Chess.DRAW_MOVE .. ". Press R."
     elseif result then
-        if state.playMode ~= "two" and result == state.playerColour then
+        if result == state.playerColour then
             return "You win by king capture. Press R. V shows the replay."
         end
-        return (result == "w" and "White" or "Black")
-            .. " wins by king capture. Press R. V shows the replay."
+        return "The bot wins by king capture. Press R. V shows the replay."
     elseif m.pending then
         return "Roulette draw for "
             .. (m.pending.colour == "w" and "you" or "the bot") .. "."
-    elseif state.playMode == "two" then
-        local who = m.chess.turn
-        return (who == "w" and "White" or "Black") .. " to move. Move "
-            .. m.chess.fullmove .. ". Cards held: " .. #m.hands[who]
     elseif m.chess.turn == "w" then
         return "Your turn. Move " .. m.chess.fullmove
             .. ". Cards held: " .. #m.hands.w
@@ -827,8 +789,6 @@ local function modeName()
     elseif state.playMode == "puzzle" then
         local puzzle = Puzzles.byId[state.puzzleId]
         return "Puzzle: " .. (puzzle and puzzle.name or "?")
-    elseif state.playMode == "two" then
-        return "Two players"
     end
     return "Bot " .. state.elo .. " Elo"
 end
@@ -899,20 +859,7 @@ local function drawPlay()
     Hand.draw(m, state.cardStep and state.cardStep.index, handColour(),
         state.settings.animations and state.handAnim or 0)
 
-    if state.passStep == "show" then
-        local w, h = love.graphics.getDimensions()
-        love.graphics.setColor(0, 0, 0, 0.82)
-        love.graphics.rectangle("fill", 0, 0, w, h)
-        love.graphics.setColor(Theme.text)
-        love.graphics.setFont(Theme.big)
-        local who = m.pending and m.pending.colour or m.chess.turn
-        love.graphics.printf((who == "w" and "WHITE" or "BLACK")
-            .. " - pass the mouse", 0, h / 2 - 60, w, "center")
-        love.graphics.setFont(Theme.font)
-        love.graphics.setColor(Theme.dim)
-        love.graphics.printf("Press to see your cards. The other player looks away.",
-            0, h / 2 - 10, w, "center")
-    elseif m.pending then
+    if m.pending then
         Hand.drawDraft(m.pending)
     end
 

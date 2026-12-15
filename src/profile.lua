@@ -39,7 +39,7 @@ function Profile.new()
     }
 end
 
--- The chance that a player with `my` rating beats a player with `foe`.
+-- The chance that a player with `my` rating beats a bot with `foe` rating.
 function Profile.expected(my, foe)
     if not my or not foe then return 0.5 end
     return 1 / (1 + 10 ^ ((foe - my) / 400))
@@ -104,9 +104,9 @@ function Profile.title(p)
     return name
 end
 
--- Record one finished game.
+-- Record one finished game against the bot.
 -- opts = {result = "w"|"b"|"draw", colour = "w"|"b",
---         opponentElo = number, moves = number, cardsUsed = number,
+--         botElo = number, moves = number, cardsUsed = number,
 --         usedCurse = boolean}
 -- Returns the profile and a summary table.
 function Profile.finishGame(p, opts)
@@ -121,7 +121,7 @@ function Profile.finishGame(p, opts)
     end
 
     local oldRating = p.rating
-    local rating, delta = Profile.newRating(p, score, opts.opponentElo)
+    local rating, delta = Profile.newRating(p, score, opts.botElo)
     p.rating = rating
     if rating > p.best then p.best = rating end
 
@@ -153,7 +153,7 @@ function Profile.finishGame(p, opts)
     if won and (opts.moves or 999) <= 30 then p.flags.wonFast = true end
     if won and (opts.cardsUsed or 0) == 0 then p.flags.wonWithoutCards = true end
     if won and opts.usedCurse then p.flags.wonWithCurse = true end
-    if won and opts.opponentElo and opts.opponentElo >= 2000 then
+    if won and opts.botElo and opts.botElo >= 2000 then
         p.flags.beatTwoThousand = true
     end
     if (opts.moves or 0) >= 100 then p.flags.longGame = true end
