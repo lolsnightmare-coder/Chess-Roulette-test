@@ -7,6 +7,7 @@ local Chess = require("src.chess")
 local Cards = require("src.cards")
 local Match = require("src.match")
 local Bot = require("src.bot")
+local Openings = require("src.openings")
 
 local pass, fail = 0, 0
 
@@ -383,6 +384,83 @@ m = matchWith("4k3/8/8/4r3/8/8/8/4K2R w - - 0 1", {w = {"spy"}, b = {}})
 moved = Match.useCard(m, 1, {sq("e5")})
 moved = Match.playMove(moved, sq("e5"), sq("a5"))
 ok("spy clears when the enemy moves the piece", moved and moved.effects.w.spy == nil)
+
+-- Openings and better moves ------------------------------------------------
+local bookOk, bookBad = Openings.validate()
+ok("every opening line is legal", bookOk, bookBad and bookBad[1])
+ok("the opening book has many positions", Openings.size() > 300, Openings.size())
+
+local function replyTo(moveText, elo, seeds)
+    local seen, allBook = {}, true
+    for seed = 1, seeds do
+        math.randomseed(seed)
+        local s = Chess.fromMoves({moveText})
+        local mv = Bot.chooseMove(s, "b", Chess.moves(s), elo)
+        local name = mv and (Chess.squareName(mv.from) .. Chess.squareName(mv.to))
+        seen[name] = true
+    end
+    return seen
+end
+
+local e4Replies = replyTo("e2e4", 1200, 24)
+local goodE4 = {e7e5 = true, c7c5 = true, e7e6 = true, c7c6 = true,
+    g8f6 = true, d7d6 = true}
+local e4Ok, e4List = true, {}
+for name in pairs(e4Replies) do
+    e4List[#e4List + 1] = tostring(name)
+    if not goodE4[name] then e4Ok = false end
+end
+ok("answers 1.e4 with real openings", e4Ok, table.concat(e4List, ","))
+
+local d4Replies = replyTo("d2d4", 1200, 24)
+local goodD4 = {d7d5 = true, g8f6 = true, e7e6 = true, c7c6 = true}
+local d4Ok, d4List = true, {}
+for name in pairs(d4Replies) do
+    d4List[#d4List + 1] = tostring(name)
+    if not goodD4[name] then d4Ok = false end
+end
+ok("answers 1.d4 with real openings", d4Ok, table.concat(d4List, ","))
+
+local startBoard = Chess.new()
+math.randomseed(3)
+local openingMove = Bot.chooseMove(startBoard, "w", Chess.moves(startBoard), 1200)
+local openingName = openingMove and
+    (Chess.squareName(openingMove.from) .. Chess.squareName(openingMove.to))
+local goodWhite = {e2e4 = true, d2d4 = true, g1f3 = true, c2c4 = true}
+ok("the bot opens with a real first move", goodWhite[openingName], openingName)
+
+-- A hanging queen is taken even at the weakest level.
+local tactic = Chess.fromMoves({"e2e4", "e7e5", "g1f3", "b8c6", "f1c4",
+    "f8c5", "d2d3", "d7d6", "c1g5", "d8e7"})
+math.randomseed(1)
+local tacticMove = Bot.chooseMove(tactic, "w", Chess.moves(tactic), 600)
+ok("the weakest bot takes a hanging queen", tacticMove
+    and Chess.squareName(tacticMove.from) == "g5"
+    and Chess.squareName(tacticMove.to) == "e7",
+    tacticMove and (Chess.squareName(tacticMove.from) .. Chess.squareName(tacticMove.to)))
+
+-- The bot does not give up a book move to teleport a piece on move 1.
+m = matchWith("rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1",
+    {w = {}, b = {"teleport"}})
+math.randomseed(3)
+actState, actKind = Bot.act(m, "b", 1200)
+ok("the bot keeps its move on move 1 with a card", actState ~= nil
+    and actKind == "move" and actState.lastCard == nil, actKind)
+ok("the bot does not teleport on move 1", actState ~= nil
+    and actState.chess.board[sq("d8")] == "bq"
+    and actState.chess.board[sq("d2")] == nil)
+
+-- A 20-move game keeps the undo snapshots small.
+m = Match.new({cards = false})
+for i = 1, 20 do
+    if m.chess.winner then break end
+    local legal = Match.legalMoves(m)
+    if #legal == 0 then break end
+    m = Match.playMove(m, legal[1].from, legal[1].to, legal[1].promo)
+    if not m then break end
+end
+ok("a long game keeps a small undo stack", m ~= nil and #m.prior <= 1,
+    m and #m.prior)
 
 print(string.format("\n%d passed, %d failed", pass, fail))
 os.exit(fail == 0 and 0 or 1)

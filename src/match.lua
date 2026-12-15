@@ -35,8 +35,16 @@ local function newEffects()
     }
 end
 
+-- Undo snapshots are kept one level deep. A full copy of the prior stack
+-- would double in size on every move and fill up memory in a long game.
 function Match.copy(m)
-    return deepCopy(m)
+    local prior, history = m.prior, m.history
+    m.prior, m.history = nil, nil
+    local copy = deepCopy(m)
+    m.prior, m.history = prior, history
+    copy.prior = {}
+    copy.history = {}
+    return copy
 end
 
 function Match.new(opts)

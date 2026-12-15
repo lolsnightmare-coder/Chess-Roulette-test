@@ -38,10 +38,14 @@ These files use `src/chess.lua` and the Stage 1 files only.
    the card effects. This is the largest file. Write it after the rules.
 4. `src/match.lua` (335 lines). One game: board, hands, clock, card draws. It
    needs `chess.lua` and `cards.lua`.
-5. `src/bot.lua` (660 lines). The computer player for 600 to 2000 Elo. It looks
-   at `match.lua` and `cards.lua`. `Bot.act` scores each card and each move,
+5. `src/openings.lua` (216 lines). The opening book. It needs `chess.lua`.
+   It picks a book move by board position.
+6. `src/bot.lua` (1021 lines). The computer player for 600 to 2000 Elo. It looks
+   at `match.lua`, `cards.lua` and `openings.lua`. It scores positions with
+   piece squares, pawn structure, rook files and king safety, then searches
+   with alpha-beta and quiescence. `Bot.act` scores each card and each move,
    then uses the best one.
-6. `src/hint.lua` (27 lines). A hint for the player. It needs `match.lua` and
+7. `src/hint.lua` (27 lines). A hint for the player. It needs `match.lua` and
    `bot.lua`.
 
 Content files that add no new game logic:
@@ -52,7 +56,8 @@ Content files that add no new game logic:
 10. `src/replay.lua` (140 lines). Saves a game as a PGN file.
 
 Check: `lua5.1 test/run_chess.lua` and `lua5.1 test/run_cards.lua`. Add the new
-files to `test/run_core.lua` as you go.
+files to `test/run_core.lua` as you go. `lua5.1 test/train_bot.lua` trains the
+bot weights with self-play games.
 
 ## Stage 3: screen basics
 

@@ -111,13 +111,20 @@ Open the CARD CODEX screen on the title screen to read all 53 cards.
 ## 4. Game modes
 
 ### Bot game
-Pick a level: 600, 900, 1200, 1600 or 2000 Elo. The bot searches deeper at
-higher levels and blunders less. Before it moves, it scores every card in its
-hand and every legal move. A card costs the turn, so the bot uses an ability
-only when the result is better than its best move. A free card costs nothing,
-so it uses one when the position gets better. A curse hurts the bot, so it
-does not play one. The bot never reads your hand. You are always White and
-move first.
+Pick a level: 600, 900, 1200, 1600 or 2000 Elo. The bot opens with an opening
+book of 43 main lines, so it plays normal openings such as the Italian, the
+Ruy Lopez, the Sicilian and the Queen's Gambit. It scores positions with piece
+squares, pawn structure, rook files, the bishop pair and king safety. It
+searches deeper at higher levels. Low levels pick from a small pool of
+near-best moves. No level picks a random move.
+
+Before it moves, it scores every card in its hand and every legal move. A card
+costs the turn, so the bot uses an ability only when the result is clearly
+better than its best move. In the opening it keeps its move unless a card is
+much better. A free card costs nothing, so it uses one when the position gets
+better. A curse hurts the bot, so it does not play one. The bot never reads
+your hand. You are always White and move first. `test/train_bot.lua` trains the
+positional weights with self-play games.
 
 ### Campaign
 Eight stages, from 600 to 2200 Elo. Win a stage to open the next one. Cards
@@ -171,7 +178,8 @@ assets/sounds/           move, capture, click, card and shuffle sounds
 src/chess.lua            the chess rules and the board
 src/cards.lua            the 53 cards and their effects
 src/match.lua            one match: hands, effects, draws, clock, save
-src/bot.lua              the bot: levels, search, quiescence, card use
+src/bot.lua              the bot: levels, evaluation, search, card use
+src/openings.lua         the opening book of 43 main lines
 src/profile.lua          rating, XP, titles, totals
 src/achievements.lua     the 24 goals
 src/settings.lua         checked settings
@@ -189,7 +197,8 @@ src/ui/screens.lua       profile, settings, achievements, codex, campaign,
                          puzzles, tutorial and replay screens
 src/ui/app.lua           screen router, input, bot turns, results
 test/run_chess.lua       chess rules tests
-test/run_cards.lua       card, match and bot tests
+test/run_cards.lua       card, match and bot tests (87 tests)
+test/train_bot.lua       self-play training for the bot weights
 test/run_core.lua        profile, settings, achievement, replay, campaign,
                          puzzle, new card and hint tests
 test/all.lua             runs all four test files
@@ -238,7 +247,7 @@ a person can read and edit them.
 | Test file | Checks |
 | --- | --- |
 | `run_chess.lua` | 32 chess rule tests |
-| `run_cards.lua` | 78 card, match, save and bot tests |
+| `run_cards.lua` | 87 card, match, save, opening and bot tests |
 | `run_core.lua` | 66 profile, settings, achievement, replay, campaign, puzzle, new card and hint tests |
 | `smoke_ui.lua` | 22 screen and click tests with a fake LÖVE table |
 

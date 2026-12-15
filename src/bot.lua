@@ -6,19 +6,23 @@
 local Chess = require("src.chess")
 local Cards = require("src.cards")
 local Match = require("src.match")
+local Openings = require("src.openings")
 
 local Bot = {}
 
 Bot.VALUE = {p = 100, n = 320, b = 330, r = 500, q = 900, k = 0}
 Bot.WIN = 1000000
+Bot.CARD_MARGIN = 50
 
--- Five levels from the design notes.
+-- Five levels from the design notes. A weaker level looks fewer moves deep
+-- and picks a move from a small pool of near-best moves. It never picks a
+-- move from the whole legal list, so it does not play random moves.
 Bot.LEVELS = {
-    {elo = 600,  depth = 1, blunder = 1 / 3},
-    {elo = 900,  depth = 1, blunder = 1 / 5},
-    {elo = 1200, depth = 2, blunder = 1 / 10},
-    {elo = 1600, depth = 3, blunder = 1 / 25},
-    {elo = 2000, depth = 4, blunder = 1 / 100},
+    {elo = 600,  depth = 1, window = 70, choices = 3},
+    {elo = 900,  depth = 1, window = 40, choices = 2},
+    {elo = 1200, depth = 2, window = 20, choices = 2},
+    {elo = 1600, depth = 3, window = 0,  choices = 1},
+    {elo = 2000, depth = 4, window = 0,  choices = 1},
 }
 
 function Bot.levelFor(elo)
@@ -40,92 +44,467 @@ function Bot.depthFor(level)
     return math.min(level.depth, 3)
 end
 
--- Material plus a small bonus for the number of moves.
-function Bot.evaluate(s, colour)
-    if not s.board then return 0 end
+-- Training weights. test/train_bot.lua changes these to tune the bot.
+-- Values from self-play training in test/train_bot.lua.
+Bot.W = {
+    pst = 1.0,
+    bishopPair = 20,
+    doubled = -20,
+    isolated = -15,
+    passed = 1.0,
+    rookOpen = 15,
+    rookSemi = 8,
+    shield = 10,
+}
+
+-- Piece-square tables. Rows run from rank 8 to rank 1, a-file first.
+-- Values are for White. Black reads the same table turned over.
+local function table64(rows)
+    local t = {}
+    for i = 1, 8 do
+        local row = rows[i]
+        local rank = 9 - i
+        for f = 1, 8 do
+            t[(rank - 1) * 8 + f] = row[f]
+        end
+    end
+    return t
+end
+
+local PST = {
+    p = table64({
+        { 0,  0,  0,  0,  0,  0,  0,  0},
+        {50, 50, 50, 50, 50, 50, 50, 50},
+        {10, 10, 20, 30, 30, 20, 10, 10},
+        { 5,  5, 10, 25, 25, 10,  5,  5},
+        { 0,  0,  0, 20, 20,  0,  0,  0},
+        { 5, -5,-10,  0,  0,-10, -5,  5},
+        { 5, 10, 10,-20,-20, 10, 10,  5},
+        { 0,  0,  0,  0,  0,  0,  0,  0},
+    }),
+    n = table64({
+        {-50,-40,-30,-30,-30,-30,-40,-50},
+        {-40,-20,  0,  0,  0,  0,-20,-40},
+        {-30,  0, 10, 15, 15, 10,  0,-30},
+        {-30,  5, 15, 20, 20, 15,  5,-30},
+        {-30,  0, 15, 20, 20, 15,  0,-30},
+        {-30,  5, 10, 15, 15, 10,  5,-30},
+        {-40,-20,  0,  5,  5,  0,-20,-40},
+        {-50,-40,-30,-30,-30,-30,-40,-50},
+    }),
+    b = table64({
+        {-20,-10,-10,-10,-10,-10,-10,-20},
+        {-10,  0,  0,  0,  0,  0,  0,-10},
+        {-10,  0,  5, 10, 10,  5,  0,-10},
+        {-10,  5,  5, 10, 10,  5,  5,-10},
+        {-10,  0, 10, 10, 10, 10,  0,-10},
+        {-10, 10, 10, 10, 10, 10, 10,-10},
+        {-10,  5,  0,  0,  0,  0,  5,-10},
+        {-20,-10,-10,-10,-10,-10,-10,-20},
+    }),
+    r = table64({
+        {  0,  0,  0,  0,  0,  0,  0,  0},
+        {  5, 10, 10, 10, 10, 10, 10,  5},
+        { -5,  0,  0,  0,  0,  0,  0, -5},
+        { -5,  0,  0,  0,  0,  0,  0, -5},
+        { -5,  0,  0,  0,  0,  0,  0, -5},
+        { -5,  0,  0,  0,  0,  0,  0, -5},
+        { -5,  0,  0,  0,  0,  0,  0, -5},
+        {  0,  0,  0,  5,  5,  0,  0,  0},
+    }),
+    q = table64({
+        {-20,-10,-10, -5, -5,-10,-10,-20},
+        {-10,  0,  0,  0,  0,  0,  0,-10},
+        {-10,  0,  5,  5,  5,  5,  0,-10},
+        { -5,  0,  5,  5,  5,  5,  0, -5},
+        {  0,  0,  5,  5,  5,  5,  0, -5},
+        {-10,  5,  5,  5,  5,  5,  0,-10},
+        {-10,  0,  5,  0,  0,  0,  0,-10},
+        {-20,-10,-10, -5, -5,-10,-10,-20},
+    }),
+    km = table64({
+        {-30,-40,-40,-50,-50,-40,-40,-30},
+        {-30,-40,-40,-50,-50,-40,-40,-30},
+        {-30,-40,-40,-50,-50,-40,-40,-30},
+        {-30,-40,-40,-50,-50,-40,-40,-30},
+        {-20,-30,-30,-40,-40,-30,-30,-20},
+        {-10,-20,-20,-20,-20,-20,-20,-10},
+        { 20, 20,  0,  0,  0,  0, 20, 20},
+        { 20, 30, 10,  0,  0, 10, 30, 20},
+    }),
+    ke = table64({
+        {-50,-40,-30,-20,-20,-30,-40,-50},
+        {-30,-20,-10,  0,  0,-10,-20,-30},
+        {-30,-10, 20, 30, 30, 20,-10,-30},
+        {-30,-10, 30, 40, 40, 30,-10,-30},
+        {-30,-10, 30, 40, 40, 30,-10,-30},
+        {-30,-10, 20, 30, 30, 20,-10,-30},
+        {-30,-30,  0,  0,  0,  0,-30,-30},
+        {-50,-30,-30,-30,-30,-30,-30,-50},
+    }),
+}
+
+local PASSED = {0, 0, 5, 10, 20, 35, 60, 90, 0}
+
+-- Turn a square over for the other colour.
+local FLIP = {}
+for sq = 1, 64 do
+    local f = (sq - 1) % 8 + 1
+    local r = math.floor((sq - 1) / 8) + 1
+    FLIP[sq] = (8 - r) * 8 + f
+end
+
+local function fileOf(sq) return (sq - 1) % 8 + 1 end
+local function rankOf(sq) return math.floor((sq - 1) / 8) + 1 end
+
+-- Board score for one side: material, piece squares, pawn structure, rook
+-- files, bishop pair and a pawn shield for the king. Positive is good.
+local function sideEval(board, colour, endgame)
+    local W = Bot.W
     local score = 0
+    local pawns = {}
+    local pawnFiles = {}
+    local pawnAt = {}
+    local foePawnAt = {}
+    local king = nil
+    local bishops = 0
+    local rooks = {}
+
     for sq = 1, 64 do
-        local piece = s.board[sq]
+        local piece = board[sq]
         if piece then
-            local value = Bot.VALUE[Chess.typeOf(piece)] or 0
-            if Chess.colourOf(piece) == colour then
-                score = score + value
-            else
-                score = score - value
+            local pcl = Chess.colourOf(piece)
+            local kind = Chess.typeOf(piece)
+            if pcl == colour then
+                local idx = colour == "w" and sq or FLIP[sq]
+                score = score + (Bot.VALUE[kind] or 0)
+                if kind == "p" then
+                    local f, r = fileOf(sq), rankOf(sq)
+                    score = score + (PST.p[idx] or 0) * W.pst
+                    pawns[#pawns + 1] = {file = f, rank = r}
+                    pawnFiles[f] = (pawnFiles[f] or 0) + 1
+                    if not pawnAt[f] then pawnAt[f] = {} end
+                    pawnAt[f][#pawnAt[f] + 1] = r
+                elseif kind == "k" then
+                    king = {file = fileOf(sq), rank = rankOf(sq)}
+                else
+                    local pst = PST[kind]
+                    if pst then score = score + (pst[idx] or 0) * W.pst end
+                    if kind == "b" then bishops = bishops + 1
+                    elseif kind == "r" then rooks[#rooks + 1] = fileOf(sq) end
+                end
+            elseif kind == "p" then
+                local f, r = fileOf(sq), rankOf(sq)
+                if not foePawnAt[f] then foePawnAt[f] = {} end
+                foePawnAt[f][#foePawnAt[f] + 1] = r
             end
         end
+    end
+
+    if king then
+        local idx = colour == "w" and
+            ((king.rank - 1) * 8 + king.file)
+            or (((9 - king.rank) - 1) * 8 + king.file)
+        local tableKing = endgame and PST.ke or PST.km
+        score = score + tableKing[idx] * W.pst
+    end
+    if bishops >= 2 then score = score + W.bishopPair end
+
+    for f = 1, 8 do
+        local n = pawnFiles[f] or 0
+        if n > 1 then score = score + W.doubled * (n - 1) end
+    end
+    for _, p in ipairs(pawns) do
+        local f, r = p.file, p.rank
+        local left = f > 1 and (pawnFiles[f - 1] or 0) or 0
+        local right = f < 8 and (pawnFiles[f + 1] or 0) or 0
+        if left == 0 and right == 0 then score = score + W.isolated end
+        local passed = true
+        for df = -1, 1 do
+            local file = f + df
+            if file >= 1 and file <= 8 and foePawnAt[file] then
+                for _, er in ipairs(foePawnAt[file]) do
+                    if (colour == "w" and er > r) or (colour == "b" and er < r) then
+                        passed = false
+                        break
+                    end
+                end
+            end
+            if not passed then break end
+        end
+        if passed then
+            local rel = colour == "w" and r or (9 - r)
+            local bonus = (PASSED[rel] or 0) * W.passed
+            if endgame then bonus = bonus * 1.5 end
+            score = score + bonus
+        end
+    end
+    for _, f in ipairs(rooks) do
+        if (pawnFiles[f] or 0) == 0 then
+            if not foePawnAt[f] then
+                score = score + W.rookOpen
+            else
+                score = score + W.rookSemi
+            end
+        end
+    end
+    if king then
+        local shield = 0
+        for df = -1, 1 do
+            local f = king.file + df
+            if f >= 1 and f <= 8 and pawnAt[f] then
+                for _, r in ipairs(pawnAt[f]) do
+                    local ahead = colour == "w" and (r - king.rank)
+                        or (king.rank - r)
+                    if ahead == 1 or ahead == 2 then
+                        shield = shield + 1
+                        break
+                    end
+                end
+            end
+        end
+        score = score + W.shield * math.min(shield, 3)
     end
     return score
 end
 
--- Captures first, so alpha-beta cuts more branches.
-local function orderMoves(moves)
+-- Static evaluation from the point of view of `colour`.
+function Bot.evaluate(s, colour)
+    if not s or not s.board then return 0 end
+    local heavy = 0
+    for sq = 1, 64 do
+        local piece = s.board[sq]
+        if piece then
+            local kind = Chess.typeOf(piece)
+            if kind ~= "p" and kind ~= "k" then
+                heavy = heavy + (Bot.VALUE[kind] or 0)
+            end
+        end
+    end
+    local endgame = heavy <= 1400
+    local white = sideEval(s.board, "w", endgame)
+    local black = sideEval(s.board, "b", endgame)
+    if colour == "w" then return white - black end
+    return black - white
+end
+
+-- Search -----------------------------------------------------------------
+Bot.QDEPTH = 4
+
+local function newCtx(limit)
+    return {
+        killer1 = {}, killer2 = {}, history = {},
+        nodes = 0, maxNodes = limit or Bot.MAX_NODES or 120000,
+        aborted = false,
+    }
+end
+
+local function orderKey(ctx, move, ply)
+    if move.capture then
+        local kind = Chess.typeOf(move.capture)
+        if kind == "k" then return 10000000 end
+        local victim = Bot.VALUE[kind] or 0
+        local attacker = Bot.VALUE[Chess.typeOf(move.piece)] or 0
+        return 1000000 + victim * 10 - attacker
+    end
+    if move.promo then
+        return 900000 + (Bot.VALUE[move.promo] or 0)
+    end
+    if ctx and ply then
+        local k1 = ctx.killer1[ply]
+        if k1 and k1.from == move.from and k1.to == move.to
+            and k1.promo == move.promo then
+            return 800000
+        end
+        local k2 = ctx.killer2[ply]
+        if k2 and k2.from == move.from and k2.to == move.to
+            and k2.promo == move.promo then
+            return 700000
+        end
+        local h = ctx.history[move.from * 64 + move.to]
+        if h then return h end
+    end
+    return 0
+end
+
+local function orderMoves(ctx, moves, ply)
+    local keys = {}
+    for _, mv in ipairs(moves) do keys[mv] = orderKey(ctx, mv, ply) end
     table.sort(moves, function(a, b)
-        local ca = a.capture and (Bot.VALUE[Chess.typeOf(a.capture)] or 0) or -1
-        local cb = b.capture and (Bot.VALUE[Chess.typeOf(b.capture)] or 0) or -1
-        return ca > cb
+        local ka, kb = keys[a], keys[b]
+        if ka ~= kb then return ka > kb end
+        return false
     end)
     return moves
 end
 
--- Look at captures only, so the bot does not stop in the middle of a trade.
-function Bot.quiesce(s, colour, alpha, beta, depth)
+local quiesce, negamax
+
+function quiesce(ctx, s, colour, alpha, beta, depth, ply)
     if s.winner then
-        if s.winner == colour then return Bot.WIN - depth end
-        return -Bot.WIN + depth
+        if s.winner == colour then return Bot.WIN - ply end
+        return -Bot.WIN + ply
     end
+    if ctx.nodes >= ctx.maxNodes then
+        ctx.aborted = true
+        return Bot.evaluate(s, colour)
+    end
+    ctx.nodes = ctx.nodes + 1
     local stand = Bot.evaluate(s, colour)
     if depth <= 0 then return stand end
-    if stand >= beta then return beta end
+    if stand >= beta then return stand end
     if stand > alpha then alpha = stand end
 
     local moves = {}
     for _, move in ipairs(Chess.moves(s)) do
-        if move.capture then moves[#moves + 1] = move end
+        if move.capture or move.promo then moves[#moves + 1] = move end
     end
-    orderMoves(moves)
+    orderMoves(ctx, moves, 0)
     for _, move in ipairs(moves) do
-        local nextState = Chess.applyMove(s, move)
-        if nextState then
-            local score = -Bot.quiesce(nextState, Chess.other(colour),
-                -beta, -alpha, depth - 1)
-            if score >= beta then return score end
-            if score > alpha then alpha = score end
+        if ctx.aborted then break end
+        local skip = false
+        if move.capture and not move.promo
+            and Chess.typeOf(move.capture) ~= "k" then
+            local gain = Bot.VALUE[Chess.typeOf(move.capture)] or 0
+            if stand + gain + 200 < alpha then skip = true end
+        end
+        if not skip then
+            local nextState = Chess.applyMove(s, move)
+            if nextState then
+                local score = -quiesce(ctx, nextState, Chess.other(colour),
+                    -beta, -alpha, depth - 1, ply + 1)
+                if score >= beta then return score end
+                if score > alpha then alpha = score end
+            end
         end
     end
     return alpha
 end
 
-function Bot.search(s, colour, depth, alpha, beta, ply)
+function negamax(ctx, s, colour, depth, alpha, beta, ply)
     if s.winner then
         if s.winner == colour then return Bot.WIN - ply end
         return -Bot.WIN + ply
     end
+    if ctx.aborted or ctx.nodes >= ctx.maxNodes then
+        ctx.aborted = true
+        return Bot.evaluate(s, colour)
+    end
+    ctx.nodes = ctx.nodes + 1
     if depth <= 0 then
-        return Bot.quiesce(s, colour, alpha, beta, 1)
+        return quiesce(ctx, s, colour, alpha, beta, Bot.QDEPTH, ply)
     end
     local moves = Chess.moves(s)
     if #moves == 0 then return Bot.evaluate(s, colour) end
-    orderMoves(moves)
+    orderMoves(ctx, moves, ply)
     local best = -math.huge
     for _, move in ipairs(moves) do
         local nextState = Chess.applyMove(s, move)
         if nextState then
-            local score = -Bot.search(nextState, Chess.other(colour),
+            local score = -negamax(ctx, nextState, Chess.other(colour),
                 depth - 1, -beta, -alpha, ply + 1)
             if score > best then best = score end
             if best > alpha then alpha = best end
-            if alpha >= beta then break end
+            if ctx.aborted then break end
+            if alpha >= beta then
+                if not move.capture then
+                    local k1 = ctx.killer1[ply]
+                    if not (k1 and k1.from == move.from and k1.to == move.to) then
+                        ctx.killer2[ply] = k1
+                        ctx.killer1[ply] = move
+                    end
+                    local key = move.from * 64 + move.to
+                    ctx.history[key] = (ctx.history[key] or 0) + depth * depth
+                end
+                break
+            end
         end
     end
     return best
+end
+
+function Bot.quiesce(s, colour, alpha, beta, depth)
+    local ctx = newCtx()
+    return quiesce(ctx, s, colour, alpha, beta, depth or Bot.QDEPTH, 0)
+end
+
+function Bot.search(s, colour, depth, alpha, beta, ply)
+    local ctx = newCtx()
+    return negamax(ctx, s, colour, depth, alpha, beta, ply or 0)
+end
+
+local function withTurn(chess, colour)
+    if chess.turn == colour then return chess end
+    local copy = Chess.clone(chess)
+    copy.turn = colour
+    return copy
+end
+
+-- Score every legal move with iterative deepening. Returns a list sorted
+-- from best to worst: {{move = move, score = n}, ...}.
+local function rootSearch(chess, colour, moves, maxDepth, exactAll)
+    chess = withTurn(chess, colour)
+    local ctx = newCtx()
+    local ordered = {}
+    for i = 1, #moves do ordered[i] = moves[i] end
+    local final = {}
+    for d = 1, math.max(maxDepth, 1) do
+        ctx.killer1, ctx.killer2 = {}, {}
+        local scored = {}
+        local complete = true
+        local alpha = -math.huge
+        for i = 1, #ordered do
+            local mv = ordered[i]
+            local nextState = Chess.applyMove(chess, mv)
+            local score = -math.huge
+            if nextState then
+                if nextState.winner == colour then
+                    score = Bot.WIN
+                elseif nextState.winner then
+                    score = -Bot.WIN + 1
+                else
+                    local beta = exactAll and math.huge or -alpha
+                    score = -negamax(ctx, nextState, Chess.other(colour),
+                        d - 1, -math.huge, beta, 1)
+                end
+            end
+            if ctx.aborted then
+                complete = false
+                break
+            end
+            if score > alpha then alpha = score end
+            scored[#scored + 1] = {move = mv, score = score, idx = i}
+        end
+        if not complete then break end
+        table.sort(scored, function(a, b)
+            if a.score ~= b.score then return a.score > b.score end
+            return a.idx < b.idx
+        end)
+        final = scored
+        for i = 1, #scored do ordered[i] = scored[i].move end
+    end
+    return final
+end
+
+-- Pick from the best moves. Low levels may pick a move close to the best.
+local function pickFromScored(scored, level)
+    if not scored or #scored == 0 then return nil end
+    local choices = level.choices or 1
+    local window = level.window or 0
+    local pool = {scored[1]}
+    for i = 2, math.min(#scored, choices) do
+        if scored[i].score >= scored[1].score - window then
+            pool[#pool + 1] = scored[i]
+        end
+    end
+    return pool[math.random(#pool)].move
 end
 
 -- Pick a move from a list of legal moves. The list comes from Match, so
 -- frozen pieces and curses are respected at the first move.
 function Bot.chooseMove(chess, colour, moves, elo)
     if not moves or #moves == 0 then return nil end
-    local level = Bot.levelFor(elo)
+    local level = type(elo) == "table" and elo or Bot.levelFor(elo)
 
     -- Always take the king when the move is there.
     for _, move in ipairs(moves) do
@@ -134,25 +513,13 @@ function Bot.chooseMove(chess, colour, moves, elo)
         end
     end
 
-    if math.random() < level.blunder then
-        return moves[math.random(#moves)]
-    end
+    chess = withTurn(chess, colour)
+    local bookMove = Openings.pick(chess, moves)
+    if bookMove then return bookMove end
 
-    local bestMove = moves[1]
-    local bestScore = -math.huge
-    local depth = Bot.depthFor(level)
-    for _, move in ipairs(moves) do
-        local nextState = Chess.applyMove(chess, move)
-        if nextState then
-            local score = -Bot.search(nextState, Chess.other(colour),
-                depth - 1, -math.huge, math.huge, 1)
-            score = score + math.random() * 6   -- tiny noise, no fixed play
-            if score > bestScore then
-                bestScore, bestMove = score, move
-            end
-        end
-    end
-    return bestMove
+    local exactAll = (level.choices or 1) > 1 or (level.window or 0) > 0
+    local scored = rootSearch(chess, colour, moves, Bot.depthFor(level), exactAll)
+    return pickFromScored(scored, level) or moves[1]
 end
 
 -- Card play ---------------------------------------------------------------
@@ -546,8 +913,7 @@ local function bestCard(m, colour, elo)
             for _, squares in ipairs(cardCandidates(m, colour, card, maps)) do
                 local n = tryCard(m, colour, index, squares)
                 if n then
-                    local look = depth
-                    if not card.free then look = depth - 1 end
+                    local look = math.max(math.min(depth, 2) - 1, 0)
                     local value = valueOf(n, colour, look)
                     if value > bestValue then
                         bestValue, bestState = value, n
@@ -561,40 +927,30 @@ local function bestCard(m, colour, elo)
     return bestState, bestValue, bestIndex, bestSquares
 end
 
--- Best legal move on the real match state, with its value.
+-- Best legal move on the real match state, with its value and a flag that
+-- says the move came from the opening book.
 local function bestMove(m, colour, elo)
     local moves = Match.legalMoves(m)
-    if #moves == 0 then return nil, -math.huge end
+    if #moves == 0 then return nil, -math.huge, false end
     for _, move in ipairs(moves) do
         if move.capture and Chess.typeOf(move.capture) == "k" then
-            return move, Bot.WIN
+            return move, Bot.WIN, false
         end
     end
-    local level = Bot.levelFor(elo)
-    local depth = Bot.depthFor(level)
-    if math.random() < level.blunder then
-        local lucky = moves[math.random(#moves)]
-        if lucky.capture and Chess.typeOf(lucky.capture) == "k" then
-            return lucky, Bot.WIN
-        end
-        local nextState = Chess.applyMove(m.chess, lucky)
-        if nextState then
-            return lucky, -Bot.search(nextState, Chess.other(colour),
-                depth - 1, -math.huge, math.huge, 1)
-        end
-        return lucky, -math.huge
+    local level = type(elo) == "table" and elo or Bot.levelFor(elo)
+    local depth = type(elo) == "table" and level.depth or Bot.depthFor(level)
+    local chess = withTurn(m.chess, colour)
+    local bookMove = Openings.pick(chess, moves)
+    if bookMove then
+        local scored = rootSearch(chess, colour, {bookMove}, depth, true)
+        local value = scored[1] and scored[1].score or 0
+        return bookMove, value, true
     end
-    local bestMove, bestValue = moves[1], -math.huge
-    for _, move in ipairs(moves) do
-        local nextState = Chess.applyMove(m.chess, move)
-        if nextState then
-            local score = -Bot.search(nextState, Chess.other(colour),
-                depth - 1, -math.huge, math.huge, 1)
-            score = score + math.random() * 6   -- tiny noise, no fixed play
-            if score > bestValue then bestValue, bestMove = score, move end
-        end
-    end
-    return bestMove, bestValue
+    local exactAll = (level.choices or 1) > 1 or (level.window or 0) > 0
+    local scored = rootSearch(chess, colour, moves, depth, exactAll)
+    local move = pickFromScored(scored, level)
+    local value = scored[1] and scored[1].score or -math.huge
+    return move, value, false
 end
 
 -- Do one bot turn: use a card or play a move, whichever is better.
@@ -606,15 +962,20 @@ function Bot.act(m, colour, elo)
     end
     local cardState, cardValue, cardIndex, cardSquares =
         bestCard(m, colour, elo)
-    local move, moveValue = bestMove(m, colour, elo)
+    local move, moveValue, book = bestMove(m, colour, elo)
 
     if cardState then
         -- A card that costs the turn gives up the move, so it must be
         -- clearly better than the best move. A free card keeps the turn and
-        -- only has to make the position better.
+        -- only has to make the position better. In the opening the bot does
+        -- not give up a book move for a small card trick.
         local card = Cards.byId[m.hands[colour][cardIndex]]
-        local margin = 25
-        if card and card.free then margin = 0 end
+        local margin = Bot.CARD_MARGIN
+        if card and card.free then
+            margin = 0
+        elseif book then
+            margin = 250
+        end
         if cardValue > moveValue + margin then
             local nextState = Match.useCard(m, cardIndex, cardSquares)
             if nextState then return nextState, "card" end
