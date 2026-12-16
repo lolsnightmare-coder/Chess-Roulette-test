@@ -120,8 +120,9 @@ endgame as pieces leave the board. It searches deeper at higher levels and
 uses ideas from Stockfish: a transposition table, null move pruning, late
 move reductions, futility pruning and principal variation search. A king
 under attack adds one more ply at the leaf, so the search sees king threats.
-Strong levels search up to six plies deep, more than the old bot. Low levels
-pick from a small pool of near-best moves. No level picks a random move.
+Strong levels search up to five plies deep, more than the old bot, and keep
+the search fast. Low levels pick from a small pool of near-best moves. No
+level picks a random move.
 
 Before it moves, it scores every card in its hand and every legal move. A weak
 card can beat a strong card when its effect is better for this board. In a
@@ -130,8 +131,10 @@ best effect now, so a useful low-tier card can beat a strong card with no
 target. A card costs the turn, so the bot uses an ability only when the result
 is clearly better than its best move. In the opening it keeps its move unless
 a card is much better. A free card costs nothing, so it uses one when the
-position gets better. A curse hurts the bot, so it does not play one. The bot
-never reads your hand. You are always White and move first.
+position gets better. The card search follows card effects such as frozen
+pieces, shields and a safe king, so it sees when a card is needed to save the
+king. A curse hurts the bot, so it does not play one. The bot never reads your
+hand. You are always White and move first.
 `test/train_bot.lua` trains the positional weights with self-play games.
 
 ### Campaign
@@ -205,7 +208,7 @@ src/ui/screens.lua       profile, settings, achievements, codex, campaign,
                          puzzles, tutorial and replay screens
 src/ui/app.lua           screen router, input, bot turns, results
 test/run_chess.lua       chess rules tests
-test/run_cards.lua       card, match and bot tests (92 tests)
+test/run_cards.lua       card, match and bot tests (97 tests)
 test/train_bot.lua       self-play training for the bot weights
 test/run_core.lua        profile, settings, achievement, replay, campaign,
                          puzzle, new card and hint tests
@@ -255,7 +258,7 @@ a person can read and edit them.
 | Test file | Checks |
 | --- | --- |
 | `run_chess.lua` | 32 chess rule tests |
-| `run_cards.lua` | 92 card, match, save, opening and bot tests |
+| `run_cards.lua` | 97 card, match, save, opening and bot tests |
 | `run_core.lua` | 67 profile, settings, achievement, replay, campaign, puzzle, new card and hint tests |
 | `smoke_ui.lua` | 22 screen and click tests with a fake LÖVE table |
 

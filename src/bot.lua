@@ -41,15 +41,15 @@ local FAST = jit ~= nil
 
 function Bot.depthFor(level)
     -- The transposition table and the king-attack check make extra plies
-    -- cheap. Strong levels look up to six plies deep, so the new bot beats
-    -- the old bot that looked four plies deep at most. Weak levels score
-    -- every legal move with a full window, so they look one ply deeper and
-    -- stay fast.
+    -- cheap. Strong levels look up to five plies deep, so the new bot beats
+    -- the old bot that looked four plies deep at most, and stays fast. Weak
+    -- levels score every legal move with a full window, so they look one ply
+    -- deeper and stay fast.
     if FAST then
         if (level.choices or 1) > 1 or (level.window or 0) > 0 then
             return level.depth + 1
         end
-        return math.min(level.depth + 4, 6)
+        return math.min(level.depth + 4, 5)
     end
     return math.min(level.depth, 3)
 end
@@ -509,12 +509,59 @@ local function kingAttacked(s, colour)
     return squareAttackedBy(s.board, sq, Chess.other(colour))
 end
 
-local function newCtx(limit)
+-- Return the effects when any of them change search rules. Silence,
+-- open-book and spy do not change which moves are legal, so they are left
+-- out. This keeps card-free searches on the fast path.
+local function activeEffects(effects)
+    if not effects then return nil end
+    for _, colour in ipairs({"w", "b"}) do
+        local e = effects[colour]
+        if e and ((e.kingSafe or 0) > 0 or (e.narrow or 0) > 0
+            or e.pawnOnly or e.noCapture or e.samePiece
+            or next(e.frozen or {}) or next(e.shielded or {})) then
+            return effects
+        end
+    end
+    return nil
+end
+
+local function newCtx(limit, effects)
+    -- Card effects change which moves are legal, so a board-only TT key is
+    -- not safe while they are active.
     return {
         killer1 = {}, killer2 = {}, history = {}, nullPly = -1,
         nodes = 0, maxNodes = limit or Bot.MAX_NODES or 400000,
-        aborted = false, tt = USE_TT and {} or nil, ext = 0,
+        aborted = false, tt = (USE_TT and not effects) and {} or nil, ext = 0,
+        effects = effects,
     }
+end
+
+-- A move is legal in the search when Match's card effects allow it. Effect
+-- timers do not tick during the search, so they count for the whole line.
+local function allowedInSearch(ctx, colour, move)
+    local effects = ctx and ctx.effects
+    if not effects then return true end
+    local mine = effects[colour]
+    local foe = effects[Chess.other(colour)]
+    if mine then
+        if mine.frozen and (mine.frozen[move.from] or 0) > 0 then return false end
+        if mine.pawnOnly and Chess.typeOf(move.piece) ~= "p" then return false end
+        if mine.samePiece and move.from ~= mine.samePiece then return false end
+        if mine.narrow and mine.narrow > 0 then
+            local file = Chess.fileOf(move.to)
+            if file == 1 or file == 8 then return false end
+        end
+        if move.capture and mine.noCapture then return false end
+    end
+    if foe and move.capture then
+        if Chess.typeOf(move.capture) == "k" and (foe.kingSafe or 0) > 0 then
+            return false
+        end
+        if foe.shielded and (foe.shielded[move.to] or 0) > 0 then
+            return false
+        end
+    end
+    return true
 end
 
 local function sameMove(a, b)
@@ -580,7 +627,10 @@ function quiesce(ctx, s, colour, alpha, beta, depth, ply)
 
     local moves = {}
     for _, move in ipairs(Chess.moves(s)) do
-        if move.capture or move.promo then moves[#moves + 1] = move end
+        if (move.capture or move.promo)
+            and allowedInSearch(ctx, colour, move) then
+            moves[#moves + 1] = move
+        end
     end
     orderMoves(ctx, moves, 0)
     for _, move in ipairs(moves) do
@@ -639,7 +689,9 @@ function negamax(ctx, s, colour, depth, alpha, beta, ply)
         -- A king can be captured in this game. When the side to move has its
         -- king attacked, a quiet leaf is not safe: look one more ply so the
         -- search sees the threat on the king.
-        if ctx.ext < 6 and kingAttacked(s, colour) then
+        local safe = ctx.effects and ctx.effects[colour]
+            and (ctx.effects[colour].kingSafe or 0) > 0
+        if not safe and ctx.ext < 6 and kingAttacked(s, colour) then
             ctx.ext = ctx.ext + 1
             local score = negamax(ctx, s, colour, 1, alpha, beta, ply)
             ctx.ext = ctx.ext - 1
@@ -688,7 +740,12 @@ function negamax(ctx, s, colour, depth, alpha, beta, ply)
         end
     end
 
-    local moves = Chess.moves(s)
+    local moves = {}
+    for _, move in ipairs(Chess.moves(s)) do
+        if allowedInSearch(ctx, colour, move) then
+            moves[#moves + 1] = move
+        end
+    end
     if #moves == 0 then return Bot.evaluate(s, colour) end
     orderMoves(ctx, moves, ply, ttMove)
 
@@ -783,8 +840,8 @@ function Bot.quiesce(s, colour, alpha, beta, depth)
     return quiesce(ctx, s, colour, alpha, beta, depth or Bot.QDEPTH, 0)
 end
 
-function Bot.search(s, colour, depth, alpha, beta, ply)
-    local ctx = newCtx()
+function Bot.search(s, colour, depth, alpha, beta, ply, effects)
+    local ctx = newCtx(nil, activeEffects(effects))
     return negamax(ctx, s, colour, depth, alpha, beta, ply or 0)
 end
 
@@ -797,9 +854,9 @@ end
 
 -- Score every legal move with iterative deepening. Returns a list sorted
 -- from best to worst: {{move = move, score = n}, ...}.
-local function rootSearch(chess, colour, moves, maxDepth, exactAll)
+local function rootSearch(chess, colour, moves, maxDepth, exactAll, effects)
     chess = withTurn(chess, colour)
-    local ctx = newCtx()
+    local ctx = newCtx(nil, activeEffects(effects))
     local ordered = {}
     for i = 1, #moves do ordered[i] = moves[i] end
     local final = {}
@@ -939,10 +996,11 @@ local function valueOf(m, colour, depth)
     local side = m.chess.turn
     local look = math.max(depth, 0)
     if side == colour then
-        return Bot.search(m.chess, colour, look, -math.huge, math.huge, 1)
-            + extra
+        return Bot.search(m.chess, colour, look, -math.huge, math.huge,
+            1, m.effects) + extra
     end
-    return -Bot.search(m.chess, side, look, -math.huge, math.huge, 1) + extra
+    return -Bot.search(m.chess, side, look, -math.huge, math.huge,
+        1, m.effects) + extra
 end
 
 local function copyList(list)
@@ -1094,8 +1152,26 @@ local function cardCandidates(m, colour, card, maps)
                 end
             end
         end
-    elseif id == "swap" or id == "trade" then
+    elseif id == "swap" then
         pair(ownByValue(false, 5), foeByValue(4))
+    elseif id == "trade" then
+        -- Trade needs an enemy piece that is not worth more than ours.
+        -- Pick low own pieces first and test the two dearest legal foes for
+        -- each, so one bad matchup cannot fill the candidate list.
+        local own = ranked(m, colour, "ownNonKing", function(sq)
+            return -valAt(sq)
+        end, 6)
+        local foes = foeByValue(12)
+        for _, a in ipairs(own) do
+            local added = 0
+            for _, b in ipairs(foes) do
+                if valAt(b) <= valAt(a) then
+                    if add({a, b}) then return out end
+                    added = added + 1
+                    if added >= 2 then break end
+                end
+            end
+        end
     elseif id == "teleport" then
         local function farFromFoe(sq)
             local ksq = nil
@@ -1266,7 +1342,7 @@ local function bestCard(m, colour, elo)
     bestValue = -math.huge
     for index = 1, #hand do
         local card = Cards.byId[hand[index]]
-        if card and card.apply then
+        if card and card.apply and card.type ~= Cards.CURSE then
             for _, squares in ipairs(cardCandidates(m, colour, card, maps)) do
                 local n = tryCard(m, colour, index, squares)
                 if n then
@@ -1299,12 +1375,14 @@ local function bestMove(m, colour, elo)
     local chess = withTurn(m.chess, colour)
     local bookMove = Openings.pick(chess, moves)
     if bookMove then
-        local scored = rootSearch(chess, colour, {bookMove}, depth, true)
+        local scored = rootSearch(chess, colour, {bookMove}, depth, true,
+            m.effects)
         local value = scored[1] and scored[1].score or 0
         return bookMove, value, true
     end
     local exactAll = (level.choices or 1) > 1 or (level.window or 0) > 0
-    local scored = rootSearch(chess, colour, moves, depth, exactAll)
+    local scored = rootSearch(chess, colour, moves, depth, exactAll,
+        m.effects)
     local move = pickFromScored(scored, level)
     local value = scored[1] and scored[1].score or -math.huge
     return move, value, false

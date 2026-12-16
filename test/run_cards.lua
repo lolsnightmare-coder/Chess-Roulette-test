@@ -332,6 +332,39 @@ actState, actKind = Bot.act(m, "w", 1200)
 ok("bot plays a move when the card costs the turn", actState ~= nil
     and actKind == "move" and #actState.hands.w == 1, actKind)
 
+-- Bot uses a card that stops a king capture, not only a card that adds material.
+m = matchWith("r6k/8/8/8/8/8/r7/KN6 w - - 0 1", {w = {"bunker"}, b = {}})
+math.randomseed(7)
+actState, actKind = Bot.act(m, "w", 1200)
+ok("bot uses bunker when every move loses the king",
+    actState ~= nil and actKind == "card" and actState.lastCard == "bunker",
+    tostring(actKind) .. ":" .. tostring(actState and actState.lastCard))
+
+m = matchWith("r6k/8/8/8/8/8/r7/KN6 w - - 0 1", {w = {"freeze"}, b = {}})
+math.randomseed(7)
+actState, actKind = Bot.act(m, "w", 1200)
+ok("bot uses freeze on the rook that attacks its king",
+    actState ~= nil and actKind == "card" and actState.lastCard == "freeze"
+    and actState.effects.b.frozen[sq("a2")] ~= nil,
+    tostring(actKind) .. ":" .. tostring(actState and actState.lastCard))
+
+m = matchWith("r6k/8/8/8/8/8/r7/KN6 w - - 0 1", {w = {"open_book"}, b = {}})
+math.randomseed(7)
+actState, actKind = Bot.act(m, "w", 1200)
+ok("bot never plays a curse, even when all moves lose",
+    actState ~= nil and actKind == "move" and actState.lastCard == nil,
+    tostring(actKind) .. ":" .. tostring(actState and actState.lastCard))
+
+-- Trade must find a legal equal-value pair even when the enemy has many
+-- pieces worth more than the only pawn that can make the trade.
+m = matchWith("r1bq3r/8/8/8/8/1Pk5/Pp6/KP6 w - - 0 1", {w = {"trade"}, b = {}})
+math.randomseed(7)
+actState, actKind = Bot.act(m, "w", 1200)
+ok("bot trades a pawn for the pawn that threatens its king",
+    actState ~= nil and actKind == "card" and actState.lastCard == "trade"
+    and actState.chess.board[sq("b2")] == nil,
+    tostring(actKind) .. ":" .. tostring(actState and actState.lastCard))
+
 -- The draft picks an ability before a curse.
 m = Match.new()
 m.pending = {colour = "w", cards = {"anchored", "silence", "skip"}}
@@ -505,6 +538,16 @@ ok("the bot saves the knight and attacks the bishop", fastMove
     and Chess.squareName(fastMove.from) == "c2"
     and Chess.squareName(fastMove.to) == "c3",
     fastMove and (Chess.squareName(fastMove.from) .. Chess.squareName(fastMove.to)))
+
+-- A queen sacrifice is found: the bot takes f7 with h5f7.
+local scholar = Chess.fromFen("r1bqkbnr/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4")
+math.randomseed(1)
+local scholarMove = Bot.chooseMove(scholar, "w", Chess.moves(scholar), 1200)
+ok("the bot finds the scholar's mate queen sacrifice", scholarMove
+    and Chess.squareName(scholarMove.from) == "h5"
+    and Chess.squareName(scholarMove.to) == "f7",
+    scholarMove and (Chess.squareName(scholarMove.from)
+        .. Chess.squareName(scholarMove.to)))
 
 print(string.format("\n%d passed, %d failed", pass, fail))
 os.exit(fail == 0 and 0 or 1)
