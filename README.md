@@ -114,20 +114,25 @@ Open the CARD CODEX screen on the title screen to read all 53 cards.
 Pick a level: 600, 900, 1200, 1600 or 2000 Elo. The bot opens with an opening
 book of 43 main lines, so it plays normal openings such as the Italian, the
 Ruy Lopez, the Sicilian and the Queen's Gambit. It scores positions with piece
-squares, pawn structure, rook files, the 7th rank, the bishop pair and king
-safety. The king score blends from midgame to endgame as pieces leave the
-board. It searches deeper at higher levels and uses ideas from Stockfish:
-null move pruning, late move reductions, futility pruning and principal
-variation search. Low levels pick from a small pool of near-best moves. No
-level picks a random move.
+squares, pawn structure, rook files, the 7th rank, the bishop pair, king
+safety and pressure on the enemy king. The king score blends from midgame to
+endgame as pieces leave the board. It searches deeper at higher levels and
+uses ideas from Stockfish: a transposition table, null move pruning, late
+move reductions, futility pruning and principal variation search. A king
+under attack adds one more ply at the leaf, so the search sees king threats.
+Strong levels search up to six plies deep, more than the old bot. Low levels
+pick from a small pool of near-best moves. No level picks a random move.
 
-Before it moves, it scores every card in its hand and every legal move. A card
-costs the turn, so the bot uses an ability only when the result is clearly
-better than its best move. In the opening it keeps its move unless a card is
-much better. A free card costs nothing, so it uses one when the position gets
-better. A curse hurts the bot, so it does not play one. The bot never reads
-your hand. You are always White and move first. `test/train_bot.lua` trains the
-positional weights with self-play games.
+Before it moves, it scores every card in its hand and every legal move. A weak
+card can beat a strong card when its effect is better for this board. In a
+draw, the bot tries each offered card on the board and keeps the one with the
+best effect now, so a useful low-tier card can beat a strong card with no
+target. A card costs the turn, so the bot uses an ability only when the result
+is clearly better than its best move. In the opening it keeps its move unless
+a card is much better. A free card costs nothing, so it uses one when the
+position gets better. A curse hurts the bot, so it does not play one. The bot
+never reads your hand. You are always White and move first.
+`test/train_bot.lua` trains the positional weights with self-play games.
 
 ### Campaign
 Eight stages, from 600 to 2200 Elo. Win a stage to open the next one. Cards
@@ -304,7 +309,8 @@ A few rules keep the game safe in that editor:
 - All sounds load as `static`. A short sound plays at once, with no stream.
 - There are no threads. The code never uses `love.thread`.
 - The bot cuts its search to three moves deep when LuaJIT is absent, so a
-  slow machine still answers fast at the 2000 Elo level.
+  slow machine still answers fast at the 2000 Elo level. The transposition
+  table also turns itself off when the Lua `bit` library is absent.
 - A tap can send a touch event and a mouse event. `main.lua` uses one of them.
 - Sound starts after the first click on the game screen. This is a web rule.
 - Saves stay in the storage of each player.

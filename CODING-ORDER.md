@@ -40,12 +40,15 @@ These files use `src/chess.lua` and the Stage 1 files only.
    needs `chess.lua` and `cards.lua`.
 5. `src/openings.lua` (216 lines). The opening book. It needs `chess.lua`.
    It picks a book move by board position.
-6. `src/bot.lua` (1130 lines). The computer player for 600 to 2000 Elo. It looks
+6. `src/bot.lua` (1415 lines). The computer player for 600 to 2000 Elo. It looks
    at `match.lua`, `cards.lua` and `openings.lua`. It scores positions with
-   piece squares, pawn structure, rook files, the 7th rank and a tapered king
-   score, then searches with alpha-beta, quiescence, null move pruning, late
-   move reductions, futility pruning and principal variation search.
+   piece squares, pawn structure, rook files, the 7th rank, king pressure on
+   the enemy king and a tapered king score, then searches with a transposition
+   table, alpha-beta, quiescence, a king-attack extension, null move pruning,
+   late move reductions, futility pruning and principal variation search.
    `Bot.act` scores each card and each move, then uses the best one.
+   `Bot.chooseDraft` tries each offered card on the board and keeps the card
+   with the best effect now, so a weak card can beat a strong one.
 7. `src/hint.lua` (27 lines). A hint for the player. It needs `match.lua` and
    `bot.lua`.
 
