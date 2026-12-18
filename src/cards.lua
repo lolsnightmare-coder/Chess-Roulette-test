@@ -651,7 +651,7 @@ local list = {
         desc = "See the enemy hand for two turns. You still move.",
         targets = {},
         apply = function(m, colour, sqs)
-            m.effects[colour].openBook = 3
+            m.effects[other(colour)].openBook = 3
             return true
         end,
     },
@@ -864,39 +864,22 @@ function Cards.checkTargets(m, colour, card, sqs)
     return true
 end
 
--- A draw shows 1 ability, 1 curse and 1 free choice.
+-- A draw shows two cards that can be both abilities, both curses,
+-- or one ability and one curse, and a third random card.
 function Cards.offer(tier, rand)
     rand = rand or math.random
     tier = math.max(1, tier or 1)
-    local abilities, curses = {}, {}
-    for _, card in ipairs(Cards.ready) do
-        if card.tier <= tier then
-            if card.type == ABILITY then
-                abilities[#abilities + 1] = card
-            else
-                curses[#curses + 1] = card
-            end
-        end
-    end
-    if #abilities == 0 or #curses == 0 then return {} end
-
-    local a = abilities[rand(#abilities)]
-    local c = curses[rand(#curses)]
-    local picked = {a.id, c.id}
-
     local pool = {}
     for _, card in ipairs(Cards.ready) do
-        if card.tier <= tier and card ~= a and card ~= c then
-            pool[#pool + 1] = card
-        end
+        if card.tier <= tier then pool[#pool + 1] = card end
     end
-    picked[3] = pool[rand(#pool)].id
+    if #pool < 3 then return {} end
 
-    for i = #picked, 2, -1 do
+    for i = #pool, 2, -1 do
         local j = rand(i)
-        picked[i], picked[j] = picked[j], picked[i]
+        pool[i], pool[j] = pool[j], pool[i]
     end
-    return picked
+    return {pool[1].id, pool[2].id, pool[3].id}
 end
 
 return Cards

@@ -34,7 +34,7 @@ Check: `lua5.1 test/run_core.lua` loads both files.
 
 These files use `src/chess.lua` and the Stage 1 files only.
 
-3. `src/cards.lua` (902 lines). The card list, the rarities, the curse cards and
+3. `src/cards.lua` (885 lines). The card list, the rarities, the curse cards and
    the card effects. This is the largest file. Write it after the rules.
 4. `src/match.lua` (343 lines). One game: board, hands, clock, card draws. It
    needs `chess.lua` and `cards.lua`.
@@ -91,7 +91,7 @@ Write these three files before any screen. Every screen uses them.
 
 ## Stage 5: the app
 
-18. `src/ui/app.lua` (908 lines). The screen router. It holds the game state and
+18. `src/ui/app.lua` (916 lines). The screen router. It holds the game state and
     connects every file above. `main.lua` calls it. Write this file last,
     because it needs all the other files.
 
@@ -101,7 +101,7 @@ game, and a card draw must show.
 ## Stage 6: tests and build
 
 19. `test/run_chess.lua` (118 lines). Tests the rules.
-20. `test/run_cards.lua` (596 lines). Tests cards, match and bot.
+20. `test/run_cards.lua` (595 lines). Tests cards, match and bot.
     `test/train_selfplay.lua` (664 lines). 5000-game self-play training and
     mistake audit for the bot.
 21. `test/run_core.lua` (224 lines). Tests profile, settings, achievements,

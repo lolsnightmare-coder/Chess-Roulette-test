@@ -763,6 +763,14 @@ end
 
 -- Drawing ---------------------------------------------------------------
 local function statusLine(m)
+    local eb = m.effects and m.effects.b
+    if eb and eb.openBook and eb.openBook > 0 then
+        return "The bot's hand is open to you."
+    end
+    local ew = m.effects and m.effects.w
+    if ew and ew.openBook and ew.openBook > 0 then
+        return "Your hand is open to the bot."
+    end
     local result = Chess.result(m.chess)
     if result == "draw" then
         return "Draw at move " .. Chess.DRAW_MOVE .. ". Press R."

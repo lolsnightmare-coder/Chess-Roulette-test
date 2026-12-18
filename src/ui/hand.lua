@@ -81,7 +81,7 @@ function Hand.draw(m, highlight, colour, anim)
         if inside(slots[i], mx, my) then rect.x = rect.x - 3 end
         local card = Cards.byId[m.hands[colour][i]]
         if card then
-            drawCardFace(rect, card, highlight == i)
+            drawCardFace(rect, card, highlight == i, true)
         else
             love.graphics.setColor(Theme.panel[1], Theme.panel[2],
                 Theme.panel[3], 0.6)

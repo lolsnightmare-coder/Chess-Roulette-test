@@ -192,3 +192,25 @@ The run uses 4 workers and writes its log to standard output. It needs about
 ```
 luajit test/train_selfplay.lua worker bench 2 8
 ```
+
+## 10. Draw mix, Peek direction, and card type in hand
+
+A draw now shows two cards that can be both abilities, both curses, or one
+ability and one curse. The third card is always a random card.
+
+Peek now opens the enemy hand.
+Before, Peek set the open hand timer on the user.
+Now it sets the timer on the other side.
+So a player who plays Peek sees the bot hand.
+
+Hand cards show the type line.
+The line says ABILITY or CURSE.
+Curses are visible in the hand.
+
+The status line says when a hand is open.
+It says "The bot's hand is open to you." or
+"Your hand is open to the bot."
+
+The draw rule test changed.
+The old test expected a draw with an ability and a curse.
+The new test checks that draw cards are known cards.

@@ -101,7 +101,8 @@ Card tiers open as the game goes on:
 | 2 | move 20 |
 | 3 | move 32 |
 
-The draw always shows one ability, one curse and one free choice. Curses can
+The draw shows two cards that can be both abilities, both curses, or one
+ability and one curse. The third card is always a random card. Curses can
 hurt you. You may still pick one for a surprise.
 
 Open the CARD CODEX screen on the title screen to read all 53 cards.

@@ -33,12 +33,11 @@ end
 local m = Match.new()
 ok("first draw is open for white", m.pending ~= nil and m.pending.colour == "w")
 ok("draw shows 3 cards", m.pending and #m.pending.cards == 3)
-local hasAbility, hasCurse = false, false
+local allKnown = true
 for _, id in ipairs(m.pending.cards) do
-    if Cards.byId[id].type == Cards.ABILITY then hasAbility = true end
-    if Cards.byId[id].type == Cards.CURSE then hasCurse = true end
+    if not Cards.byId[id] then allKnown = false end
 end
-ok("draw has an ability and a curse", hasAbility and hasCurse)
+ok("draw cards are known cards", allKnown)
 
 m = Match.pickDraft(m, 1)
 ok("white hand has one card", #m.hands.w == 1, #m.hands.w)
