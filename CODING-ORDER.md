@@ -40,7 +40,7 @@ These files use `src/chess.lua` and the Stage 1 files only.
    needs `chess.lua` and `cards.lua`.
 5. `src/openings.lua` (216 lines). The opening book. It needs `chess.lua`.
    It picks a book move by board position.
-6. `src/bot.lua` (1665 lines). The computer player for 600 to 2000 Elo. It looks
+6. `src/bot.lua` (1671 lines). The computer player for 600 to 2000 Elo. It looks
    at `match.lua`, `cards.lua` and `openings.lua`. It scores positions with
    piece squares, pawn structure, rook files, the 7th rank, king pressure on
    the enemy king and a tapered king score, then searches with a transposition
@@ -102,7 +102,7 @@ game, and a card draw must show.
 
 19. `test/run_chess.lua` (118 lines). Tests the rules.
 20. `test/run_cards.lua` (596 lines). Tests cards, match and bot.
-    `test/train_selfplay.lua` (650 lines). 5000-game self-play training and
+    `test/train_selfplay.lua` (664 lines). 5000-game self-play training and
     mistake audit for the bot.
 21. `test/run_core.lua` (224 lines). Tests profile, settings, achievements,
     campaign, puzzles and replay.

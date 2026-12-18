@@ -1577,6 +1577,12 @@ function Bot.act(m, colour, elo)
         elseif book then
             margin = 250
         end
+        if not (card and card.free) and Bot.scoreMatch(m, colour) < -250 then
+            -- The side is lost anyway. Spend the turn on a card that costs
+            -- the turn even when the best move looks better. This stops
+            -- the side from holding cards in hand until the loss.
+            margin = -math.huge
+        end
         if cardValue > moveValue + margin then
             local nextState = Match.useCard(m, cardIndex, cardSquares)
             if nextState then return nextState, "card" end

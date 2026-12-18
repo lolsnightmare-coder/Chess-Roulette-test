@@ -151,6 +151,33 @@ merged bot used 102 cards and the old bot used 128 cards.
 The next training run should test a lower card margin for guard cards when
 the king is in danger. It should also test a stronger king safety weight.
 
+## 9. Guard card fix and the new audit
+
+Cause: in lost positions the bot refused to spend a turn on a card.
+The bot kept cards in hand until the loss.
+Audit cause numbers: 149 of 304 king losses had a guard card in hand.
+Of those, 51 losses were already decided.
+The loser lead was 250 or more in 51 of the 149 cases.
+The other 98 cases were not yet decided.
+
+Fix: in `Bot.act` the bot now spends the turn on a card that costs
+the turn even when the best move looks better.
+The rule uses the static score of the side to move.
+The threshold is -250.
+Free cards keep the old rule.
+
+New audit, 360 games, same seeds:
+- loserHeldGuard: 149 to 52.
+- avgCardsLeftAtLoss: 1.56 to 0.75.
+- loserNoCardUsed: 15 to 6.
+- Audit score: 53.6% to 58.6%.
+- kingLosses: 304 to 348.
+- throwLoss: 110 to 103.
+- loserHeldGuardThrow: 51 to 27.
+
+The audit output now also prints loserHeldGuardThrow and
+loserHeldGuardEarly.
+
 ## 8. How to run the training again
 
 Run this command from the project root with LuaJIT:

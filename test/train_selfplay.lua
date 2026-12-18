@@ -262,7 +262,9 @@ elseif mode == "audit" then
     local s = {
         games = 0, whiteWins = 0, blackWins = 0, draws = 0, adjudicated = 0,
         plies = 0, cardsUsed = 0, unusedCardsEnd = 0, cardsLeftAtLoss = 0,
-        loserNoCardUsed = 0, loserHeldGuard = 0, curseOverAbility = 0,
+        loserNoCardUsed = 0, loserHeldGuard = 0,
+        loserHeldGuardThrow = 0, loserHeldGuardEarly = 0,
+        curseOverAbility = 0,
         cardEvalDrop = 0, moveEvalDrop = 0, throwLoss = 0, earlyLoss = 0,
         longDraw = 0, kingLoss = 0, usedBy = {}, drafted = {},
     }
@@ -295,11 +297,19 @@ elseif mode == "audit" then
             else s.kingLoss = s.kingLoss + 1 end
             local loser = Chess.other(winner)
             s.cardsLeftAtLoss = s.cardsLeftAtLoss + info.loserHand
+            if info.loserGuard then
+                s.loserHeldGuard = s.loserHeldGuard + 1
+                if info.maxLead[loser] >= 250 then
+                    s.loserHeldGuardThrow = s.loserHeldGuardThrow + 1
+                end
+                if plies <= 30 then
+                    s.loserHeldGuardEarly = s.loserHeldGuardEarly + 1
+                end
+            end
             if info.loserHand > 0 then
                 if info.cardsUsed[loser] == 0 then
                     s.loserNoCardUsed = s.loserNoCardUsed + 1
                 end
-                if info.loserGuard then s.loserHeldGuard = s.loserHeldGuard + 1 end
             end
             if info.maxLead[loser] >= 250 then s.throwLoss = s.throwLoss + 1 end
             if plies <= 30 then s.earlyLoss = s.earlyLoss + 1 end
@@ -322,6 +332,8 @@ elseif mode == "audit" then
     add("avgCardsLeftAtLoss", string.format("%.2f", s.cardsLeftAtLoss / math.max(s.adjudicated + s.kingLoss, 1)))
     add("loserNoCardUsed", s.loserNoCardUsed)
     add("loserHeldGuard", s.loserHeldGuard)
+    add("loserHeldGuardThrow", s.loserHeldGuardThrow)
+    add("loserHeldGuardEarly", s.loserHeldGuardEarly)
     add("curseOverAbility", s.curseOverAbility)
     add("cardEvalDrop", s.cardEvalDrop)
     add("moveEvalDrop", s.moveEvalDrop)
@@ -602,7 +614,8 @@ local function sumField(name)
     return total
 end
 for _, k in ipairs({"games", "whiteWins", "blackWins", "draws", "adjudicated",
-    "kingLosses", "loserNoCardUsed", "loserHeldGuard", "curseOverAbility",
+    "kingLosses", "loserNoCardUsed", "loserHeldGuard", "loserHeldGuardThrow",
+    "loserHeldGuardEarly", "curseOverAbility",
     "cardEvalDrop", "moveEvalDrop", "throwLoss", "earlyLoss", "longDraw"}) do
     sums[k] = sumField(k)
 end
@@ -629,8 +642,9 @@ print("AUDIT games=" .. sums.games .. " W=" .. sums.whiteWins ..
 print(string.format("AUDIT avgPlies=%.1f avgCardsUsed=%.2f avgUnusedEnd=%.2f avgCardsLeftAtLoss=%.2f",
     weighted("avgPlies"), weighted("avgCardsUsed"),
     weighted("avgUnusedEnd"), weighted("avgCardsLeftAtLoss")))
-print(string.format("AUDIT loserNoCardUsed=%d loserHeldGuard=%d curseOverAbility=%d cardEvalDrop=%d moveEvalDrop=%d throwLoss=%d earlyLoss=%d longDraw=%d",
-    sums.loserNoCardUsed, sums.loserHeldGuard, sums.curseOverAbility,
+print(string.format("AUDIT loserNoCardUsed=%d loserHeldGuard=%d loserHeldGuardThrow=%d loserHeldGuardEarly=%d curseOverAbility=%d cardEvalDrop=%d moveEvalDrop=%d throwLoss=%d earlyLoss=%d longDraw=%d",
+    sums.loserNoCardUsed, sums.loserHeldGuard, sums.loserHeldGuardThrow,
+    sums.loserHeldGuardEarly, sums.curseOverAbility,
     sums.cardEvalDrop, sums.moveEvalDrop, sums.throwLoss, sums.earlyLoss,
     sums.longDraw))
 local ukeys, dkeys = {}, {}
