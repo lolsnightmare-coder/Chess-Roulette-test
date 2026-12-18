@@ -12,7 +12,10 @@ local Bot = {}
 
 Bot.VALUE = {p = 100, n = 320, b = 330, r = 500, q = 900, k = 0}
 Bot.WIN = 1000000
-Bot.CARD_MARGIN = 50
+Bot.CARD_MARGIN = 75
+Bot.CARD_TRIES = 4
+Bot.DRAFT_TIER = 10
+Bot.DRAFT_FREE = 15
 
 -- Five levels from the design notes. A weaker level looks fewer moves deep
 -- and picks a move from a small pool of near-best moves. It never picks a
@@ -63,7 +66,7 @@ Bot.W = {
     isolated = -15,
     passed = 1.0,
     rookOpen = 15,
-    rookSemi = 8,
+    rookSemi = 13, -- raised from 8 in 5000-game self-play (test/train_selfplay.lua)
     rook7 = 20,
     connected = 8,
     shield = 10,
@@ -171,145 +174,188 @@ end
 local function fileOf(sq) return (sq - 1) % 8 + 1 end
 local function rankOf(sq) return math.floor((sq - 1) / 8) + 1 end
 
+-- Fast square and piece lookups. The score runs at every search leaf, so it
+-- does not call string helpers or build tables there.
+local FILE, RANK = {}, {}
+for sq = 1, 64 do
+    FILE[sq] = (sq - 1) % 8 + 1
+    RANK[sq] = math.floor((sq - 1) / 8) + 1
+end
+local KIND_OF, IS_WHITE = {}, {}
+for _, c in ipairs({"w", "b"}) do
+    for _, k in ipairs({"p", "n", "b", "r", "q", "k"}) do
+        local piece = c .. k
+        KIND_OF[piece] = k
+        IS_WHITE[piece] = c == "w"
+    end
+end
+
+local function pieceValue(piece)
+    return piece and (Bot.VALUE[KIND_OF[piece]] or 0) or 0
+end
+
+-- Scratch arrays for sideEval. The function fills and clears them on each
+-- call, so a leaf score allocates no tables.
+local EV_PF, EV_PR, EV_ROOK = {}, {}, {}
+local EV_OWN, EV_FILE = {}, {}
+local EV_FOE_MIN, EV_FOE_MAX = {}, {}
+
 -- Board score for one side: material, piece squares, pawn structure, rook
 -- files, bishop pair and a pawn shield for the king. Positive is good.
 -- `phase` runs from 0 (endgame) to 256 (midgame), so the score moves slowly
 -- from one game stage to the next, like the tapered eval in Stockfish.
-local function sideEval(board, colour, phase, enemyKing)
+local function sideEval(board, colour, phase, ekFile, ekRank)
     local W = Bot.W
+    local VALUE = Bot.VALUE
+    local white = colour == "w"
     local score = 0
     local attackScale = 0.4 + 0.6 * phase / 256
-    local pawns = {}
-    local pawnFiles = {}
-    local pawnAt = {}
-    local foePawnAt = {}
-    local king = nil
+    local pf, pr, rooks = EV_PF, EV_PR, EV_ROOK
+    local ownAt = EV_OWN
+    local pawnFiles = EV_FILE
+    local foeMin, foeMax = EV_FOE_MIN, EV_FOE_MAX
+    local np, nr = 0, 0
+    local kingF, kingR = 0, 0
     local bishops = 0
-    local rooks = {}
+
+    for f = 1, 8 do
+        pawnFiles[f] = 0
+        foeMin[f] = 9
+        foeMax[f] = 0
+    end
 
     for sq = 1, 64 do
         local piece = board[sq]
         if piece then
-            local pcl = Chess.colourOf(piece)
-            local kind = Chess.typeOf(piece)
-            if pcl == colour then
-                local idx = colour == "w" and sq or FLIP[sq]
-                score = score + (Bot.VALUE[kind] or 0)
+            local kind = KIND_OF[piece]
+            if IS_WHITE[piece] == white then
+                local idx = white and sq or FLIP[sq]
+                score = score + (VALUE[kind] or 0)
+                local f, r = FILE[sq], RANK[sq]
                 if kind == "p" then
-                    local f, r = fileOf(sq), rankOf(sq)
-                    score = score + (PST.p[idx] or 0) * W.pst
-                    pawns[#pawns + 1] = {file = f, rank = r}
-                    pawnFiles[f] = (pawnFiles[f] or 0) + 1
-                    if not pawnAt[f] then pawnAt[f] = {} end
-                    pawnAt[f][#pawnAt[f] + 1] = r
-                    if enemyKing then
-                        local d = math.max(math.abs(f - enemyKing.file),
-                            math.abs(r - enemyKing.rank))
+                    score = score + PST.p[idx] * W.pst
+                    np = np + 1
+                    pf[np], pr[np] = f, r
+                    pawnFiles[f] = pawnFiles[f] + 1
+                    ownAt[f * 9 + r] = true
+                    if ekFile then
+                        local df = f - ekFile
+                        if df < 0 then df = -df end
+                        local dr = r - ekRank
+                        if dr < 0 then dr = -dr end
+                        local d = df > dr and df or dr
                         if d <= 2 then
                             score = score + W.kingAttack * (3 - d) * attackScale
                         end
                     end
                 elseif kind == "k" then
-                    king = {file = fileOf(sq), rank = rankOf(sq)}
+                    kingF, kingR = f, r
                 else
                     local pst = PST[kind]
-                    if pst then score = score + (pst[idx] or 0) * W.pst end
-                    if enemyKing then
-                        local d = math.max(math.abs(fileOf(sq) - enemyKing.file),
-                            math.abs(rankOf(sq) - enemyKing.rank))
+                    if pst then score = score + pst[idx] * W.pst end
+                    if ekFile then
+                        local df, dr = f, r
+                        if f < ekFile then df = ekFile - f else df = f - ekFile end
+                        if r < ekRank then dr = ekRank - r else dr = r - ekRank end
+                        local d = df > dr and df or dr
                         if d <= 2 then
-                            local unit = (Bot.VALUE[kind] or 0) / 100
+                            local unit = (VALUE[kind] or 0) / 100
                             score = score + W.kingAttack * (3 - d) * unit
                                 * attackScale
                         end
                     end
-                    if kind == "b" then bishops = bishops + 1
+                    if kind == "b" then
+                        bishops = bishops + 1
                     elseif kind == "r" then
-                        local rel = colour == "w" and rankOf(sq) or (9 - rankOf(sq))
+                        local rel = white and r or (9 - r)
                         if rel == 7 then score = score + W.rook7 end
-                        rooks[#rooks + 1] = fileOf(sq)
+                        nr = nr + 1
+                        rooks[nr] = f
                     end
                 end
             elseif kind == "p" then
-                local f, r = fileOf(sq), rankOf(sq)
-                if not foePawnAt[f] then foePawnAt[f] = {} end
-                foePawnAt[f][#foePawnAt[f] + 1] = r
+                local f, r = FILE[sq], RANK[sq]
+                if r > foeMax[f] then foeMax[f] = r end
+                if r < foeMin[f] then foeMin[f] = r end
             end
         end
     end
 
     local eg = 1 - phase / 256
-    if king then
-        local idx = colour == "w" and
-            ((king.rank - 1) * 8 + king.file)
-            or (((9 - king.rank) - 1) * 8 + king.file)
+    if kingF > 0 then
+        local idx = white and
+            ((kingR - 1) * 8 + kingF)
+            or (((9 - kingR) - 1) * 8 + kingF)
         local k = PST.km[idx] + (PST.ke[idx] - PST.km[idx]) * eg
         score = score + k * W.pst
     end
     if bishops >= 2 then score = score + W.bishopPair end
 
     for f = 1, 8 do
-        local n = pawnFiles[f] or 0
+        local n = pawnFiles[f]
         if n > 1 then score = score + W.doubled * (n - 1) end
     end
-    local function pawnNear(file, rank)
-        local list = file >= 1 and file <= 8 and pawnAt[file]
-        if not list then return false end
-        for i = 1, #list do
-            if list[i] >= rank - 1 and list[i] <= rank + 1 then return true end
-        end
-        return false
-    end
-    for _, p in ipairs(pawns) do
-        local f, r = p.file, p.rank
-        local left = f > 1 and (pawnFiles[f - 1] or 0) or 0
-        local right = f < 8 and (pawnFiles[f + 1] or 0) or 0
+    for i = 1, np do
+        local f, r = pf[i], pr[i]
+        local left = f > 1 and pawnFiles[f - 1] or 0
+        local right = f < 8 and pawnFiles[f + 1] or 0
         if left == 0 and right == 0 then score = score + W.isolated end
-        if pawnNear(f - 1, r) or pawnNear(f + 1, r) then
-            score = score + W.connected
-        end
-        local passed = true
-        for df = -1, 1 do
-            local file = f + df
-            if file >= 1 and file <= 8 and foePawnAt[file] then
-                for _, er in ipairs(foePawnAt[file]) do
-                    if (colour == "w" and er > r) or (colour == "b" and er < r) then
-                        passed = false
-                        break
-                    end
-                end
+        local near = false
+        if f > 1 then
+            local b = (f - 1) * 9
+            if ownAt[b + r - 1] or ownAt[b + r] or ownAt[b + r + 1] then
+                near = true
             end
-            if not passed then break end
+        end
+        if not near and f < 8 then
+            local b = (f + 1) * 9
+            if ownAt[b + r - 1] or ownAt[b + r] or ownAt[b + r + 1] then
+                near = true
+            end
+        end
+        if near then score = score + W.connected end
+        local passed = true
+        local f0 = f > 1 and f - 1 or f
+        local f1 = f < 8 and f + 1 or f
+        if white then
+            for file = f0, f1 do
+                if foeMax[file] > r then passed = false break end
+            end
+        else
+            for file = f0, f1 do
+                if foeMin[file] < r then passed = false break end
+            end
         end
         if passed then
-            local rel = colour == "w" and r or (9 - r)
-            local bonus = (PASSED[rel] or 0) * W.passed
+            local rel = white and r or (9 - r)
+            local bonus = PASSED[rel] * W.passed
             bonus = bonus * (1 + 0.5 * eg)
             score = score + bonus
         end
     end
-    for _, f in ipairs(rooks) do
-        if (pawnFiles[f] or 0) == 0 then
-            if not foePawnAt[f] then
+    for i = 1, nr do
+        local f = rooks[i]
+        if pawnFiles[f] == 0 then
+            if foeMax[f] == 0 then
                 score = score + W.rookOpen
             else
                 score = score + W.rookSemi
             end
         end
     end
-    if king then
+    if kingF > 0 then
         local shield, missing = 0, 0
+        local a1 = white and kingR + 1 or kingR - 1
+        local a2 = white and kingR + 2 or kingR - 2
+        local in1 = a1 >= 1 and a1 <= 8
+        local in2 = a2 >= 1 and a2 <= 8
         for df = -1, 1 do
-            local f = king.file + df
+            local f = kingF + df
             local found = false
-            if f >= 1 and f <= 8 and pawnAt[f] then
-                for _, r in ipairs(pawnAt[f]) do
-                    local ahead = colour == "w" and (r - king.rank)
-                        or (king.rank - r)
-                    if ahead == 1 or ahead == 2 then
-                        found = true
-                        break
-                    end
+            if f >= 1 and f <= 8 then
+                local b = f * 9
+                if (in1 and ownAt[b + a1]) or (in2 and ownAt[b + a2]) then
+                    found = true
                 end
             end
             if found then shield = shield + 1 else missing = missing + 1 end
@@ -318,26 +364,77 @@ local function sideEval(board, colour, phase, enemyKing)
         score = score + (W.shield * math.min(shield, 3)
             + W.kingOpen * missing) * scale
     end
+    for i = 1, np do
+        ownAt[pf[i] * 9 + pr[i]] = nil
+    end
     return score
 end
 
 -- Piece values decide the board phase. Pawns and kings do not count.
 local PHASE = {n = 1, b = 1, r = 2, q = 4}
 
--- Static evaluation from the point of view of `colour`.
-function Bot.evaluate(s, colour)
+-- Card effects and hand size score on the same board as the move search.
+-- Positive is good for the owner of the effect. The static part does not
+-- change with the board. Frozen, shielded and spy values follow the piece
+-- on the board, so they stay correct at search leaves.
+local function effectStaticScore(e, handCount)
+    local score = 0
+    if e then
+        score = score + 35 * (e.kingSafe or 0)
+        score = score - 45 * (e.silence or 0)
+        score = score - 10 * (e.narrow or 0)
+        if e.pawnOnly then score = score - 25 end
+        if e.noCapture then score = score - 35 end
+        if e.samePiece then score = score - 12 end
+        if e.skipNext then score = score - 180 end
+        if e.openBook and e.openBook > 0 then
+            score = score - 5 * e.openBook
+        end
+    end
+    if handCount then score = score + 18 * handCount end
+    return score
+end
+
+local function effectDynamicScore(board, e)
+    local score = 0
+    if not e then return 0 end
+    for sq, turns in pairs(e.frozen or {}) do
+        if board[sq] then
+            score = score - (pieceValue(board[sq]) * 0.25 + 30)
+                * math.min(turns, 3)
+        end
+    end
+    for sq, turns in pairs(e.shielded or {}) do
+        if board[sq] then
+            score = score + pieceValue(board[sq]) * 0.08
+                * math.min(turns, 3)
+        end
+    end
+    if e.spy and board[e.spy] then
+        score = score + pieceValue(board[e.spy]) * 0.3
+    end
+    return score
+end
+
+local function effectSideScore(board, e, handCount)
+    return effectStaticScore(e, handCount) + effectDynamicScore(board, e)
+end
+
+-- Static evaluation from the point of view of `colour`. When card effects or
+-- hands are given, the same score includes both sides' card terms. The move
+-- search, card search, draft and scoreMatch all use this one function.
+function Bot.evaluate(s, colour, effects, hands)
     if not s or not s.board then return 0 end
+    local board = s.board
     local phase = 0
-    local whiteKing, blackKing = nil, nil
+    local wkSq, bkSq = nil, nil
     for sq = 1, 64 do
-        local piece = s.board[sq]
+        local piece = board[sq]
         if piece then
-            local kind = Chess.typeOf(piece)
+            local kind = KIND_OF[piece]
             phase = phase + (PHASE[kind] or 0)
             if kind == "k" then
-                local at = {file = fileOf(sq), rank = rankOf(sq)}
-                if Chess.colourOf(piece) == "w" then whiteKing = at
-                else blackKing = at end
+                if IS_WHITE[piece] then wkSq = sq else bkSq = sq end
             end
         end
     end
@@ -345,14 +442,25 @@ function Bot.evaluate(s, colour)
     -- and 256 in the midgame.
     if phase > 24 then phase = 24 end
     phase = phase * 256 / 24
-    local white = sideEval(s.board, "w", phase, blackKing)
-    local black = sideEval(s.board, "b", phase, whiteKing)
-    if colour == "w" then return white - black end
-    return black - white
+    local wkFile, wkRank, bkFile, bkRank
+    if wkSq then wkFile, wkRank = FILE[wkSq], RANK[wkSq] end
+    if bkSq then bkFile, bkRank = FILE[bkSq], RANK[bkSq] end
+    local white = sideEval(board, "w", phase, bkFile, bkRank)
+    local black = sideEval(board, "b", phase, wkFile, wkRank)
+    local score = colour == "w" and white - black or black - white
+    if not effects and not hands then return score end
+    local wHand = hands and #(hands.w or {}) or nil
+    local bHand = hands and #(hands.b or {}) or nil
+    local ew = effects and effects.w
+    local eb = effects and effects.b
+    local wScore = effectSideScore(board, ew, wHand)
+    local bScore = effectSideScore(board, eb, bHand)
+    if colour == "w" then return score + wScore - bScore end
+    return score + bScore - wScore
 end
 
 -- Search -----------------------------------------------------------------
-Bot.QDEPTH = 4
+Bot.QDEPTH = 7
 
 -- Transposition table. LuaJIT has the bit library. Plain Lua 5.1 may not,
 -- so the table turns itself off there and the search still works.
@@ -525,36 +633,70 @@ local function activeEffects(effects)
     return nil
 end
 
-local function newCtx(limit, effects)
-    -- Card effects change which moves are legal, so a board-only TT key is
-    -- not safe while they are active.
-    return {
+local function newCtx(limit, effects, hands)
+    -- Effects stay fixed during one search, so a fresh TT per search is safe
+    -- with card rules on. This keeps the TT fast when a card is active.
+    local ctx = {
         killer1 = {}, killer2 = {}, history = {}, nullPly = -1,
         nodes = 0, maxNodes = limit or Bot.MAX_NODES or 400000,
-        aborted = false, tt = (USE_TT and not effects) and {} or nil, ext = 0,
-        effects = effects,
+        aborted = false, tt = USE_TT and {} or nil, ext = 0,
+        effects = effects, restrict = activeEffects(effects), hands = hands,
     }
+    if effects or hands then
+        local wHand = hands and #(hands.w or {}) or nil
+        local bHand = hands and #(hands.b or {}) or nil
+        local ew = effects and effects.w
+        local eb = effects and effects.b
+        ctx.staticCardTerm = effectStaticScore(ew, wHand)
+            - effectStaticScore(eb, bHand)
+        for _, e in ipairs({ew, eb}) do
+            if e and (next(e.frozen or {}) or next(e.shielded or {})
+                or e.spy) then
+                ctx.dynamicCard = true
+                break
+            end
+        end
+    end
+    return ctx
+end
+
+-- One leaf score for board, card effects and hands. The static card term is
+-- computed once per search. Only frozen, shielded and spy terms touch the
+-- board again at each leaf.
+local function evalState(ctx, s, colour)
+    local score = Bot.evaluate(s, colour)
+    if not ctx.staticCardTerm then return score end
+    local term = ctx.staticCardTerm
+    if ctx.dynamicCard then
+        local board = s.board
+        local ew = ctx.effects and ctx.effects.w
+        local eb = ctx.effects and ctx.effects.b
+        term = term + effectDynamicScore(board, ew)
+            - effectDynamicScore(board, eb)
+    end
+    if colour == "w" then return score + term end
+    return score - term
 end
 
 -- A move is legal in the search when Match's card effects allow it. Effect
 -- timers do not tick during the search, so they count for the whole line.
 local function allowedInSearch(ctx, colour, move)
-    local effects = ctx and ctx.effects
+    local effects = ctx and ctx.restrict
     if not effects then return true end
     local mine = effects[colour]
     local foe = effects[Chess.other(colour)]
     if mine then
         if mine.frozen and (mine.frozen[move.from] or 0) > 0 then return false end
-        if mine.pawnOnly and Chess.typeOf(move.piece) ~= "p" then return false end
+        if mine.pawnOnly and KIND_OF[move.piece] ~= "p" then return false end
         if mine.samePiece and move.from ~= mine.samePiece then return false end
         if mine.narrow and mine.narrow > 0 then
-            local file = Chess.fileOf(move.to)
+            local file = FILE[move.to]
             if file == 1 or file == 8 then return false end
         end
         if move.capture and mine.noCapture then return false end
     end
     if foe and move.capture then
-        if Chess.typeOf(move.capture) == "k" and (foe.kingSafe or 0) > 0 then
+        if KIND_OF[move.capture] == "k" and (foe.kingSafe or 0) > 0 then
             return false
         end
         if foe.shielded and (foe.shielded[move.to] or 0) > 0 then
@@ -570,18 +712,29 @@ local function sameMove(a, b)
 end
 
 local function orderKey(ctx, move, ply, ttMove)
-    if move.capture and Chess.typeOf(move.capture) == "k" then
+    if move.capture and KIND_OF[move.capture] == "k" then
         return 10000000
     end
     if ttMove and sameMove(ttMove, move) then return 2000000 end
     if move.capture then
-        local kind = Chess.typeOf(move.capture)
+        local kind = KIND_OF[move.capture]
         local victim = Bot.VALUE[kind] or 0
-        local attacker = Bot.VALUE[Chess.typeOf(move.piece)] or 0
-        return 1000000 + victim * 10 - attacker
+        local attacker = Bot.VALUE[KIND_OF[move.piece]] or 0
+        local bonus = 0
+        if ctx and ctx.effects then
+            local foe = IS_WHITE[move.piece] and "b" or "w"
+            local frozen = ctx.effects[foe] and ctx.effects[foe].frozen
+            if frozen and (frozen[move.to] or 0) > 0 then bonus = 50 end
+        end
+        return 1000000 + victim * 10 - attacker + bonus
     end
     if move.promo then
         return 900000 + (Bot.VALUE[move.promo] or 0)
+    end
+    if ctx and ctx.effects then
+        local mover = IS_WHITE[move.piece] and "w" or "b"
+        local mine = ctx.effects[mover]
+        if mine and mine.spy == move.from then return 600000 end
     end
     if ctx and ply then
         local k1 = ctx.killer1[ply]
@@ -594,16 +747,16 @@ local function orderKey(ctx, move, ply, ttMove)
     return 0
 end
 
+local function moveKeyGreater(a, b)
+    return a._key > b._key
+end
+
 local function orderMoves(ctx, moves, ply, ttMove)
-    local keys = {}
-    for _, mv in ipairs(moves) do
-        keys[mv] = orderKey(ctx, mv, ply, ttMove)
+    for i = 1, #moves do
+        local mv = moves[i]
+        mv._key = orderKey(ctx, mv, ply, ttMove)
     end
-    table.sort(moves, function(a, b)
-        local ka, kb = keys[a], keys[b]
-        if ka ~= kb then return ka > kb end
-        return false
-    end)
+    table.sort(moves, moveKeyGreater)
     return moves
 end
 
@@ -617,10 +770,10 @@ function quiesce(ctx, s, colour, alpha, beta, depth, ply)
     if s.fullmove and s.fullmove > Chess.DRAW_MOVE then return 0 end
     if ctx.nodes >= ctx.maxNodes then
         ctx.aborted = true
-        return Bot.evaluate(s, colour)
+        return evalState(ctx, s, colour)
     end
     ctx.nodes = ctx.nodes + 1
-    local stand = Bot.evaluate(s, colour)
+    local stand = evalState(ctx, s, colour)
     if depth <= 0 then return stand end
     if stand >= beta then return stand end
     if stand > alpha then alpha = stand end
@@ -637,8 +790,8 @@ function quiesce(ctx, s, colour, alpha, beta, depth, ply)
         if ctx.aborted then break end
         local skip = false
         if move.capture and not move.promo
-            and Chess.typeOf(move.capture) ~= "k" then
-            local gain = Bot.VALUE[Chess.typeOf(move.capture)] or 0
+            and KIND_OF[move.capture] ~= "k" then
+            local gain = Bot.VALUE[KIND_OF[move.capture]] or 0
             if stand + gain + 200 < alpha then skip = true end
         end
         if not skip then
@@ -657,10 +810,11 @@ end
 -- True when `colour` has a knight, bishop, rook or queen on the board.
 -- Null move pruning is unsafe without a heavy piece that can make a threat.
 local function hasNonPawn(s, colour)
+    local white = colour == "w"
     for sq = 1, 64 do
         local piece = s.board[sq]
-        if piece and Chess.colourOf(piece) == colour then
-            local kind = Chess.typeOf(piece)
+        if piece and IS_WHITE[piece] == white then
+            local kind = KIND_OF[piece]
             if kind ~= "p" and kind ~= "k" then return true end
         end
     end
@@ -681,7 +835,7 @@ function negamax(ctx, s, colour, depth, alpha, beta, ply)
     if s.fullmove and s.fullmove > Chess.DRAW_MOVE then return 0 end
     if ctx.aborted or ctx.nodes >= ctx.maxNodes then
         ctx.aborted = true
-        return Bot.evaluate(s, colour)
+        return evalState(ctx, s, colour)
     end
     ctx.nodes = ctx.nodes + 1
 
@@ -724,7 +878,7 @@ function negamax(ctx, s, colour, depth, alpha, beta, ply)
     -- beta, the real best move will do at least as well.
     if depth >= 3 and ply > 0 and ctx.nullPly ~= ply - 1 and wide
         and hasNonPawn(s, colour) then
-        local ev = Bot.evaluate(s, colour)
+        local ev = evalState(ctx, s, colour)
         if ev >= beta then
             local prevNull = ctx.nullPly
             ctx.nullPly = ply
@@ -746,14 +900,14 @@ function negamax(ctx, s, colour, depth, alpha, beta, ply)
             moves[#moves + 1] = move
         end
     end
-    if #moves == 0 then return Bot.evaluate(s, colour) end
+    if #moves == 0 then return evalState(ctx, s, colour) end
     orderMoves(ctx, moves, ply, ttMove)
 
     -- At the frontier, a quiet move that is far below alpha cannot help.
     local stand = nil
     if depth == 1 and ctx.ext == 0
         and alpha > -Bot.WIN / 2 and alpha < Bot.WIN / 2 then
-        stand = Bot.evaluate(s, colour)
+        stand = evalState(ctx, s, colour)
     end
 
     local best = -math.huge
@@ -840,9 +994,19 @@ function Bot.quiesce(s, colour, alpha, beta, depth)
     return quiesce(ctx, s, colour, alpha, beta, depth or Bot.QDEPTH, 0)
 end
 
-function Bot.search(s, colour, depth, alpha, beta, ply, effects)
-    local ctx = newCtx(nil, activeEffects(effects))
-    return negamax(ctx, s, colour, depth, alpha, beta, ply or 0)
+function Bot.search(s, colour, depth, alpha, beta, ply, effects, hands)
+    local ctx = newCtx(nil, effects, hands)
+    local p = ply or 0
+    -- A card search starts with no move order. A short search first fills the
+    -- table with a good move, so the deep pass cuts more nodes.
+    local d = math.floor(depth)
+    if d >= 2 and alpha == -math.huge and beta == math.huge then
+        for shallow = 1, d - 1 do
+            negamax(ctx, s, colour, shallow, -math.huge, math.huge, p)
+            if ctx.aborted then break end
+        end
+    end
+    return negamax(ctx, s, colour, depth, alpha, beta, p)
 end
 
 local function withTurn(chess, colour)
@@ -854,9 +1018,9 @@ end
 
 -- Score every legal move with iterative deepening. Returns a list sorted
 -- from best to worst: {{move = move, score = n}, ...}.
-local function rootSearch(chess, colour, moves, maxDepth, exactAll, effects)
+local function rootSearch(chess, colour, moves, maxDepth, exactAll, effects, hands)
     chess = withTurn(chess, colour)
-    local ctx = newCtx(nil, activeEffects(effects))
+    local ctx = newCtx(nil, effects, hands)
     local ordered = {}
     for i = 1, #moves do ordered[i] = moves[i] end
     local final = {}
@@ -914,7 +1078,7 @@ end
 
 -- Pick a move from a list of legal moves. The list comes from Match, so
 -- frozen pieces and curses are respected at the first move.
-function Bot.chooseMove(chess, colour, moves, elo)
+function Bot.chooseMove(chess, colour, moves, elo, effects, hands)
     if not moves or #moves == 0 then return nil end
     local level = type(elo) == "table" and elo or Bot.levelFor(elo)
 
@@ -930,7 +1094,8 @@ function Bot.chooseMove(chess, colour, moves, elo)
     if bookMove then return bookMove end
 
     local exactAll = (level.choices or 1) > 1 or (level.window or 0) > 0
-    local scored = rootSearch(chess, colour, moves, Bot.depthFor(level), exactAll)
+    local scored = rootSearch(chess, colour, moves, Bot.depthFor(level), exactAll,
+        effects, hands)
     return pickFromScored(scored, level) or moves[1]
 end
 
@@ -943,64 +1108,29 @@ end
 -- its score is lower and the bot keeps the curse in the hand.
 -- The bot only looks at its own hand. It never reads the player's hand.
 
-local function pieceValue(piece)
-    return piece and (Bot.VALUE[Chess.typeOf(piece)] or 0) or 0
-end
-
--- Card effects and hand size add to the board score. Positive is good for
--- `colour`.
-local function sideScore(m, colour)
-    local e = m.effects[colour]
-    local board = m.chess.board
-    local score = 0
-    score = score + 35 * (e.kingSafe or 0)
-    score = score - 45 * (e.silence or 0)
-    score = score - 10 * (e.narrow or 0)
-    if e.pawnOnly then score = score - 25 end
-    if e.noCapture then score = score - 35 end
-    if e.samePiece then score = score - 12 end
-    if e.skipNext then score = score - 180 end
-    if e.openBook and e.openBook > 0 then score = score - 5 * e.openBook end
-    for sq, turns in pairs(e.frozen or {}) do
-        local val = pieceValue(board[sq])
-        score = score - (val * 0.25 + 30) * math.min(turns, 3)
-    end
-    for sq, turns in pairs(e.shielded or {}) do
-        score = score + pieceValue(board[sq]) * 0.08 * math.min(turns, 3)
-    end
-    if e.spy then
-        score = score + pieceValue(board[e.spy]) * 0.3
-    end
-    score = score + 18 * #m.hands[colour]
-    return score
-end
-
 -- Score a whole match state from the point of view of `colour`.
 function Bot.scoreMatch(m, colour)
     if m.chess.winner then
         if m.chess.winner == colour then return Bot.WIN end
         return -Bot.WIN
     end
-    local foe = Chess.other(colour)
-    return Bot.evaluate(m.chess, colour) + sideScore(m, colour)
-        - sideScore(m, foe)
+    return Bot.evaluate(m.chess, colour, m.effects, m.hands)
 end
 
--- Board search plus the card score. depth is the number of moves to look
--- ahead from the side to move.
+-- Card-aware search score. depth is the number of plies to look ahead from
+-- the side to move. The leaf score already includes card effects and hands.
 local function valueOf(m, colour, depth)
     if m.chess.winner then
         return m.chess.winner == colour and Bot.WIN or -Bot.WIN
     end
-    local extra = Bot.scoreMatch(m, colour) - Bot.evaluate(m.chess, colour)
     local side = m.chess.turn
     local look = math.max(depth, 0)
     if side == colour then
         return Bot.search(m.chess, colour, look, -math.huge, math.huge,
-            1, m.effects) + extra
+            1, m.effects, m.hands)
     end
     return -Bot.search(m.chess, side, look, -math.huge, math.huge,
-        1, m.effects) + extra
+        1, m.effects, m.hands)
 end
 
 local function copyList(list)
@@ -1336,24 +1466,57 @@ local function bestCard(m, colour, elo)
     end
 
     local depth = Bot.depthFor(level)
+    local look = math.max(depth - 1, 0)
     local foe = Chess.other(colour)
     local maps = {own = attackMap(m, colour), foe = attackMap(m, foe)}
-    local bestState, bestValue, bestIndex, bestSquares
-    bestValue = -math.huge
+    local candidates = {}
     for index = 1, #hand do
         local card = Cards.byId[hand[index]]
         if card and card.apply and card.type ~= Cards.CURSE then
             for _, squares in ipairs(cardCandidates(m, colour, card, maps)) do
                 local n = tryCard(m, colour, index, squares)
                 if n then
-                    local look = math.max(math.min(depth, 2) - 1, 0)
-                    local value = valueOf(n, colour, look)
-                    if value > bestValue then
-                        bestValue, bestState = value, n
-                        bestIndex, bestSquares = index, squares
-                    end
+                    candidates[#candidates + 1] = {
+                        state = n, index = index, squares = squares,
+                        static = Bot.scoreMatch(n, colour),
+                    }
                 end
             end
+        end
+    end
+    if #candidates == 0 then return nil end
+    -- Rank the square picks of each hand card with the shared card score.
+    -- Deep-search the best pick of each card first, then use the spare tries
+    -- on each card's next pick. One card cannot crowd out the other cards.
+    table.sort(candidates, function(a, b)
+        if a.index ~= b.index then return a.index < b.index end
+        if a.static ~= b.static then return a.static > b.static end
+        return false
+    end)
+    local rankAt = {}
+    for i = 1, #candidates do
+        local c = candidates[i]
+        local r = (rankAt[c.index] or 0) + 1
+        rankAt[c.index] = r
+        c.rank = r
+    end
+    local distinct = 0
+    for _ in pairs(rankAt) do distinct = distinct + 1 end
+    table.sort(candidates, function(a, b)
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        if a.static ~= b.static then return a.static > b.static end
+        if a.index ~= b.index then return a.index < b.index end
+        return false
+    end)
+    local tries = math.min(#candidates, math.max(Bot.CARD_TRIES or 4, distinct))
+    local bestState, bestValue, bestIndex, bestSquares
+    bestValue = -math.huge
+    for i = 1, tries do
+        local c = candidates[i]
+        local value = valueOf(c.state, colour, look)
+        if value > bestValue then
+            bestValue = value
+            bestState, bestIndex, bestSquares = c.state, c.index, c.squares
         end
     end
     if not bestState then return nil end
@@ -1376,13 +1539,13 @@ local function bestMove(m, colour, elo)
     local bookMove = Openings.pick(chess, moves)
     if bookMove then
         local scored = rootSearch(chess, colour, {bookMove}, depth, true,
-            m.effects)
+            m.effects, m.hands)
         local value = scored[1] and scored[1].score or 0
         return bookMove, value, true
     end
     local exactAll = (level.choices or 1) > 1 or (level.window or 0) > 0
     local scored = rootSearch(chess, colour, moves, depth, exactAll,
-        m.effects)
+        m.effects, m.hands)
     local move = pickFromScored(scored, level)
     local value = scored[1] and scored[1].score or -math.huge
     return move, value, false
@@ -1407,6 +1570,9 @@ function Bot.act(m, colour, elo)
         local card = Cards.byId[m.hands[colour][cardIndex]]
         local margin = Bot.CARD_MARGIN
         if card and card.free then
+            margin = 0
+        elseif moveValue < -Bot.WIN + 5000 then
+            -- Every move loses the king. Use any card that delays the loss.
             margin = 0
         elseif book then
             margin = 250
@@ -1449,6 +1615,7 @@ function Bot.chooseDraft(m, elo)
     base.pending = nil
     base.chess.turn = colour
     local baseScore = Bot.scoreMatch(base, colour)
+    local look = math.max(math.min(Bot.depthFor(level), 2) - 1, 0)
     local maps = {own = attackMap(base, colour), foe = attackMap(base, foe)}
 
     local bestIndex, bestScore = 1, -math.huge
@@ -1457,31 +1624,36 @@ function Bot.chooseDraft(m, elo)
         local score = -math.huge
         if card then
             if card.type == Cards.CURSE then
-                -- Keep a curse only when there is nothing better to pick.
-                score = -1000 - card.tier * 10
+                -- A curse is the last resort. Its score must not scale with
+                -- the board score: a losing board score once made the bot
+                -- draft a curse over an ability.
+                score = -1e9 - card.tier * 10
             else
-                -- A small tier value breaks ties. The board effect decides.
-                score = 40 + card.tier * 5 + (card.free and 15 or 0)
                 local test = cloneMatch(base)
                 test.cardsOn = false
                 test.hands[colour] = copyList(test.hands[colour])
                 test.hands[colour][#test.hands[colour] + 1] = id
                 local index = #test.hands[colour]
-                local found, bestDelta = false, -math.huge
+                local bestState, bestDelta = nil, -math.huge
                 for _, squares in ipairs(cardCandidates(test, colour, card, maps)) do
                     local n = tryCard(test, colour, index, squares)
                     if n then
-                        found = true
                         local delta = Bot.scoreMatch(n, colour) - baseScore
-                        if delta > bestDelta then bestDelta = delta end
+                        if delta > bestDelta then
+                            bestDelta, bestState = delta, n
+                        end
                     end
                 end
-                if found then
-                    score = score + bestDelta
+                if bestState then
+                    -- Use the same card-aware search as move and card play.
+                    score = valueOf(bestState, colour, look)
+                        + card.tier * Bot.DRAFT_TIER
+                        + (card.free and Bot.DRAFT_FREE or 0)
                 else
                     -- The card has no use now, but it may become strong later
                     -- (for example Revive before a piece is lost).
-                    score = score - 10
+                    score = baseScore - 10 + card.tier * Bot.DRAFT_TIER
+                        + (card.free and Bot.DRAFT_FREE or 0)
                 end
             end
         end

@@ -40,18 +40,21 @@ These files use `src/chess.lua` and the Stage 1 files only.
    needs `chess.lua` and `cards.lua`.
 5. `src/openings.lua` (216 lines). The opening book. It needs `chess.lua`.
    It picks a book move by board position.
-6. `src/bot.lua` (1493 lines). The computer player for 600 to 2000 Elo. It looks
+6. `src/bot.lua` (1665 lines). The computer player for 600 to 2000 Elo. It looks
    at `match.lua`, `cards.lua` and `openings.lua`. It scores positions with
    piece squares, pawn structure, rook files, the 7th rank, king pressure on
    the enemy king and a tapered king score, then searches with a transposition
    table, alpha-beta, quiescence, a king-attack extension, null move pruning,
-   late move reductions, futility pruning and principal variation search. The
-   card search follows card effects such as frozen pieces, shields and a safe
-   king. `Bot.act` scores each card and each move, then uses the best one. It
-   never plays a curse. `Bot.chooseDraft` tries each offered card on the board
-   and keeps the card with the best effect now, so a weak card can beat a
-   strong one.
-7. `src/hint.lua` (27 lines). A hint for the player. It needs `match.lua` and
+   late move reductions, futility pruning and principal variation search. One
+   card-aware score is shared by the board score, move search, card search,
+   draft and hint. The score includes card effects and hands, and the search
+   keeps the transposition table on with active effects. `Bot.act` scores each
+   card and each move with the same search look, then uses the best one. It
+   never plays a curse. `Bot.chooseDraft` tries each offered card with the same
+   score and search, so a weak card can beat a strong one. A curse never beats
+   an ability in a draw. The card search deep-scores the best pick of every
+   card in the hand, so one card cannot crowd out another card.
+7. `src/hint.lua` (28 lines). A hint for the player. It needs `match.lua` and
    `bot.lua`.
 
 Content files that add no new game logic:
@@ -63,7 +66,8 @@ Content files that add no new game logic:
 
 Check: `lua5.1 test/run_chess.lua` and `lua5.1 test/run_cards.lua`. Add the new
 files to `test/run_core.lua` as you go. `lua5.1 test/train_bot.lua` trains the
-bot weights with self-play games.
+bot weights with self-play games. `luajit test/train_selfplay.lua run 2` plays
+5000 card-enabled self-play games and audits the bot for mistakes.
 
 ## Stage 3: screen basics
 
@@ -97,7 +101,9 @@ game, and a card draw must show.
 ## Stage 6: tests and build
 
 19. `test/run_chess.lua` (118 lines). Tests the rules.
-20. `test/run_cards.lua` (553 lines). Tests cards, match and bot.
+20. `test/run_cards.lua` (596 lines). Tests cards, match and bot.
+    `test/train_selfplay.lua` (650 lines). 5000-game self-play training and
+    mistake audit for the bot.
 21. `test/run_core.lua` (224 lines). Tests profile, settings, achievements,
     campaign, puzzles and replay.
 22. `test/smoke_ui.lua` (165 lines). Starts the app with a fake `love` table.

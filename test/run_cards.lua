@@ -355,6 +355,27 @@ ok("bot never plays a curse, even when all moves lose",
     actState ~= nil and actKind == "move" and actState.lastCard == nil,
     tostring(actKind) .. ":" .. tostring(actState and actState.lastCard))
 
+-- The move search, card search and draft share one card-aware score.
+m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = {"fortify"}, b = {}})
+moved = Match.useCard(m, 1, {})
+ok("the match score uses card effects", moved ~= nil
+    and Bot.scoreMatch(moved, "w") ==
+        Bot.evaluate(moved.chess, "w", moved.effects, moved.hands)
+    and Bot.scoreMatch(moved, "w") > Bot.evaluate(moved.chess, "w"),
+    moved and Bot.scoreMatch(moved, "w") .. " vs "
+        .. Bot.evaluate(moved.chess, "w"))
+ok("the search leaf includes card effects", moved ~= nil
+    and Bot.search(moved.chess, "w", 0, -math.huge, math.huge, 0,
+        moved.effects, moved.hands) > Bot.evaluate(moved.chess, "w"))
+
+-- A free card that saves the king is used before the move.
+m = matchWith("r6k/8/8/8/8/8/r7/KN6 w - - 0 1", {w = {"fortify"}, b = {}})
+math.randomseed(7)
+actState, actKind = Bot.act(m, "w", 1200)
+ok("bot uses a free fortify to stop a king capture",
+    actState ~= nil and actKind == "card" and actState.lastCard == "fortify",
+    tostring(actKind) .. ":" .. tostring(actState and actState.lastCard))
+
 -- Trade must find a legal equal-value pair even when the enemy has many
 -- pieces worth more than the only pawn that can make the trade.
 m = matchWith("r1bq3r/8/8/8/8/1Pk5/Pp6/KP6 w - - 0 1", {w = {"trade"}, b = {}})
@@ -548,6 +569,28 @@ ok("the bot finds the scholar's mate queen sacrifice", scholarMove
     and Chess.squareName(scholarMove.to) == "f7",
     scholarMove and (Chess.squareName(scholarMove.from)
         .. Chess.squareName(scholarMove.to)))
+
+-- Merged bot regressions ----------------------------------------------------
+-- The old bot saved the knight with c2c3 at depth 4. The new bot once played
+-- c1d2 because of an untrained king-safety weight.
+local savedDepthFor = Bot.depthFor
+Bot.depthFor = function() return 4 end
+local knightSave = Bot.chooseMove(tactic2, "w", Chess.moves(tactic2),
+    {depth = 4, choices = 1, window = 0})
+Bot.depthFor = savedDepthFor
+ok("the merged bot saves the knight at depth 4", knightSave
+    and Chess.squareName(knightSave.from) == "c2"
+    and Chess.squareName(knightSave.to) == "c3",
+    knightSave and (Chess.squareName(knightSave.from)
+        .. Chess.squareName(knightSave.to)))
+
+-- A curse must never beat an ability in a draw, even when the board score
+-- is far below zero. The old check used a fixed -1000 curse score.
+m = matchWith("7k/8/8/8/8/8/r7/K7 w - - 0 1", {w = {}, b = {}})
+m.pending = {colour = "w", cards = {"anchored", "silence", "skip"}}
+math.randomseed(7)
+ok("the bot drafts an ability over a curse on a lost board",
+    Bot.chooseDraft(m, 1200) == 2, Bot.chooseDraft(m, 1200))
 
 print(string.format("\n%d passed, %d failed", pass, fail))
 os.exit(fail == 0 and 0 or 1)

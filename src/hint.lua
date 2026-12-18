@@ -15,7 +15,8 @@ function Hint.suggest(m, elo)
     local colour = m.chess.turn
     local moves = Match.legalMoves(m)
     if #moves == 0 then return nil end
-    local move = Bot.chooseMove(m.chess, colour, moves, elo or Hint.STRENGTH)
+    local move = Bot.chooseMove(m.chess, colour, moves, elo or Hint.STRENGTH,
+        m.effects, m.hands)
     return move
 end
 

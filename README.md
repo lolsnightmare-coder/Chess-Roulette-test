@@ -120,22 +120,36 @@ endgame as pieces leave the board. It searches deeper at higher levels and
 uses ideas from Stockfish: a transposition table, null move pruning, late
 move reductions, futility pruning and principal variation search. A king
 under attack adds one more ply at the leaf, so the search sees king threats.
+The capture search looks 7 plies deep, so short tactics and sacrifices are seen.
 Strong levels search up to five plies deep, more than the old bot, and keep
 the search fast. Low levels pick from a small pool of near-best moves. No
 level picks a random move.
 
-Before it moves, it scores every card in its hand and every legal move. A weak
-card can beat a strong card when its effect is better for this board. In a
-draw, the bot tries each offered card on the board and keeps the one with the
-best effect now, so a useful low-tier card can beat a strong card with no
-target. A card costs the turn, so the bot uses an ability only when the result
-is clearly better than its best move. In the opening it keeps its move unless
-a card is much better. A free card costs nothing, so it uses one when the
-position gets better. The card search follows card effects such as frozen
-pieces, shields and a safe king, so it sees when a card is needed to save the
-king. A curse hurts the bot, so it does not play one. The bot never reads your
-hand. You are always White and move first.
-`test/train_bot.lua` trains the positional weights with self-play games.
+The bot uses one card-aware score for the whole game. The board score, move
+search, card search, draft and hint all call the same score. The score includes
+cards in hand and card effects. Frozen, shielded and spy values follow the
+piece on the board, so they stay correct at every search leaf. The search
+keeps the transposition table on while a card effect is active. It also
+orders moves that use a card effect, such as a move with the Spy piece.
+
+Before it moves, the bot scores every card in its hand and every legal move
+with the same search look. A weak card can beat a strong card when its effect
+is better for this board. In a draw, the bot tries each offered card and keeps
+the one with the best future score, so a useful low-tier card can beat a strong
+card with no target. A card costs the turn, so the bot uses an ability only
+when the result is clearly better than its best move. In the opening it keeps
+its move unless a card is much better. A free card costs nothing, so it uses
+one when the position gets better. The card search follows card effects such
+as frozen pieces, shields and a safe king, so it sees when a card is needed to
+save the king. A curse hurts the bot, so it does not play one. The bot never
+reads your hand. You are always White and move first.
+
+The bot deep-scores the best square pick of every card in its hand, so one
+card cannot hide another card. In a draw it never picks a curse over an
+ability. `test/train_bot.lua` trains the positional weights with self-play
+games. `test/train_selfplay.lua` runs 5000 card-enabled self-play games and
+audits the bot for mistakes. `BOT-LESSONS.md` records the test results, the
+learned weights and the mistakes.
 
 ### Campaign
 Eight stages, from 600 to 2200 Elo. Win a stage to open the next one. Cards
@@ -208,13 +222,15 @@ src/ui/screens.lua       profile, settings, achievements, codex, campaign,
                          puzzles, tutorial and replay screens
 src/ui/app.lua           screen router, input, bot turns, results
 test/run_chess.lua       chess rules tests
-test/run_cards.lua       card, match and bot tests (97 tests)
+test/run_cards.lua       card, match and bot tests (102 tests)
 test/train_bot.lua       self-play training for the bot weights
+test/train_selfplay.lua  5000-game self-play training and mistake audit
 test/run_core.lua        profile, settings, achievement, replay, campaign,
                          puzzle, new card and hint tests
 test/all.lua             runs all four test files
 test/smoke_ui.lua        draws every screen with a fake love table
 CREDITS.md               the CC0 asset sources
+BOT-LESSONS.md           bot tests, merge, training results and mistakes
 ```
 
 ---
@@ -258,7 +274,7 @@ a person can read and edit them.
 | Test file | Checks |
 | --- | --- |
 | `run_chess.lua` | 32 chess rule tests |
-| `run_cards.lua` | 97 card, match, save, opening and bot tests |
+| `run_cards.lua` | 102 card, match, save, opening and bot tests |
 | `run_core.lua` | 67 profile, settings, achievement, replay, campaign, puzzle, new card and hint tests |
 | `smoke_ui.lua` | 22 screen and click tests with a fake LÖVE table |
 
@@ -331,7 +347,22 @@ For the `.love` package:
 
 ---
 
-## 13. Licence
+## 13. Bot improvement tasks
+
+- Done: the same-depth search is faster in plain chess at depth 4. The new bot takes 6.15 s per game and the old bot takes 8.22 s per game. In card games at depth 4 the new bot takes 6.12 s per game and the old bot takes 6.70 s per game.
+- Done: the board score, move search, card search, draft and hint share one card-aware score.
+- Done: the TT stays on with card effects, and static card terms are computed once per search.
+- Done: same-depth tests against the old bot gave the new bot 57.1% in 84 games. Depth 3 with cards: 57.1%. Depth 4 with cards: 60.7%. Depth 4 plain chess: 53.6%.
+- Done: the old bot and the new bot are merged. Every card in the hand gets a deep look, and a curse never beats an ability in a draw.
+- Done: 5000 self-play games on InstaBox tuned the weights and found the mistakes in `BOT-LESSONS.md`.
+- Done: the bot ran on InstaBox and the game is recorded.
+- Add more tactical tests for combos, sacrifices and forced king attacks.
+- Add a time limit to deep searches so slow machines stay fast.
+- Done: self-play tested the new king safety weights. `kingOpen` stays at -12 and `kingAttack` stays at 2.
+
+---
+
+## 14. Licence
 
 The game code is free to use and change. The art and sound files are CC0.
 See `CREDITS.md` for the sources.

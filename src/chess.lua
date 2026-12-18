@@ -38,12 +38,21 @@ local function other(colour)
     return colour == "w" and "b" or "w"
 end
 
+local COLOUR_OF, TYPE_OF = {}, {}
+for _, c in ipairs({"w", "b"}) do
+    for _, k in ipairs({"p", "n", "b", "r", "q", "k"}) do
+        local piece = c .. k
+        COLOUR_OF[piece] = c
+        TYPE_OF[piece] = k
+    end
+end
+
 local function colourOf(piece)
-    return piece:sub(1, 1)
+    return COLOUR_OF[piece] or piece:sub(1, 1)
 end
 
 local function typeOf(piece)
-    return piece:sub(2, 2)
+    return TYPE_OF[piece] or piece:sub(2, 2)
 end
 
 local function addMove(list, from, to, piece, capture, promo, flag)
