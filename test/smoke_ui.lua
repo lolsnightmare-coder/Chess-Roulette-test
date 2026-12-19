@@ -160,6 +160,18 @@ local App2 = require("src.ui.app")
 App2.load()
 ok("the game reloads the save files", draw())
 
+-- The side panel draws the other hand while its open-hand timer runs.
+local Match = require("src.match")
+local Hand = require("src.ui.hand")
+local peekMatch = Match.new({cards = false})
+peekMatch.hands = {w = {"peek"}, b = {"swap", "silence"}}
+peekMatch.effects.b.openBook = 3
+local handOk, handErr = pcall(Hand.drawOpen, peekMatch, "w")
+ok("an open bot hand draws", handOk, handErr)
+local closedMatch = Match.new({cards = false})
+handOk, handErr = pcall(Hand.drawOpen, closedMatch, "w")
+ok("a closed hand draws nothing", handOk, handErr)
+
 print("")
 print("pass " .. pass .. ", fail " .. fail)
 if fail > 0 then os.exit(1) end

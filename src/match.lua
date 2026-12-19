@@ -94,6 +94,41 @@ function Match.result(m)
     return Chess.result(m.chess)
 end
 
+local function effectParts(e)
+    local parts = {}
+    if e.kingSafe > 0 then parts[#parts + 1] = "king safe " .. e.kingSafe end
+    if e.silence > 0 then parts[#parts + 1] = "silent " .. e.silence end
+    if e.openBook > 0 then parts[#parts + 1] = "hand open " .. e.openBook end
+    if e.narrow > 0 then parts[#parts + 1] = "edges blocked " .. e.narrow end
+    if e.pawnOnly then parts[#parts + 1] = "pawns only" end
+    if e.noCapture then parts[#parts + 1] = "no captures" end
+    if e.samePiece then
+        parts[#parts + 1] = "one piece " .. Chess.squareName(e.samePiece)
+    end
+    if e.skipNext then parts[#parts + 1] = "loses next turn" end
+    if e.spy then parts[#parts + 1] = "spy " .. Chess.squareName(e.spy) end
+    for _, key in ipairs({"frozen", "shielded"}) do
+        local word = key == "frozen" and "frozen " or "shield "
+        local squares = {}
+        for sq, turns in pairs(e[key] or {}) do
+            if turns > 0 then squares[#squares + 1] = sq end
+        end
+        table.sort(squares)
+        for _, sq in ipairs(squares) do
+            parts[#parts + 1] = word .. Chess.squareName(sq) .. " "
+                .. e[key][sq]
+        end
+    end
+    return parts
+end
+
+-- Short text for the active effects of one side, for the play screen.
+function Match.effectsText(m, colour)
+    local e = m.effects and m.effects[colour]
+    if not e then return "" end
+    return table.concat(effectParts(e), ", ")
+end
+
 function Match.moveAllowed(m, move)
     local colour = Chess.colourOf(move.piece)
     local mine = m.effects[colour]

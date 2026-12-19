@@ -36,7 +36,7 @@ function Hand.draftHit(x, y)
     return nil
 end
 
-local function drawCardFace(rect, card, highlight, tall)
+local function drawCardFace(rect, card, highlight)
     local colour = Theme.cardColour(card)
     love.graphics.setColor(highlight and Theme.panelLight or Theme.panel)
     love.graphics.rectangle("fill", rect.x, rect.y, rect.w, rect.h, 8)
@@ -51,12 +51,10 @@ local function drawCardFace(rect, card, highlight, tall)
     love.graphics.setFont(Theme.small)
     love.graphics.printf(card.desc, rect.x + 18, rect.y + 34, rect.w - 32)
 
-    if tall then
-        love.graphics.setColor(colour)
-        love.graphics.setFont(Theme.tiny)
-        love.graphics.print(string.upper(card.type) .. " - TIER "
-            .. card.tier, rect.x + 18, rect.y + rect.h - 28)
-    end
+    love.graphics.setColor(colour)
+    love.graphics.setFont(Theme.tiny)
+    love.graphics.print(string.upper(card.type) .. " - TIER "
+        .. card.tier, rect.x + 18, rect.y + rect.h - 28)
 end
 
 function Hand.draw(m, highlight, colour, anim)
@@ -81,7 +79,7 @@ function Hand.draw(m, highlight, colour, anim)
         if inside(slots[i], mx, my) then rect.x = rect.x - 3 end
         local card = Cards.byId[m.hands[colour][i]]
         if card then
-            drawCardFace(rect, card, highlight == i, true)
+            drawCardFace(rect, card, highlight == i)
         else
             love.graphics.setColor(Theme.panel[1], Theme.panel[2],
                 Theme.panel[3], 0.6)
@@ -122,7 +120,7 @@ function Hand.drawDraft(pending)
             local lift = 0
             if inside(rect, mx, my) then lift = 6 end
             rect = {x = rect.x, y = rect.y - lift, w = rect.w, h = rect.h}
-            drawCardFace(rect, card, false, true)
+            drawCardFace(rect, card, false)
             if lift > 0 then
                 love.graphics.setColor(Theme.brass)
                 love.graphics.setLineWidth(2)
@@ -130,6 +128,54 @@ function Hand.drawDraft(pending)
                     rect.w - 2, rect.h - 2, 8)
                 love.graphics.setLineWidth(1)
             end
+        end
+    end
+end
+
+local OPEN_H = 24
+local OPEN_GAP = 3
+
+local function turnCount(n)
+    return n .. (n == 1 and " turn" or " turns")
+end
+
+-- Draw the other side's hand below your hand while its open-hand timer runs.
+-- Compact cards show the name, the type and the tier.
+function Hand.drawOpen(m, viewer)
+    local w, h = love.graphics.getDimensions()
+    local side = Board.frame(w, h).side
+    local foe = viewer == "w" and "b" or "w"
+    local e = m.effects and m.effects[foe]
+    local turns = e and e.openBook or 0
+    if turns <= 0 then return end
+
+    local owner = foe == "b" and "Bot's hand" or "Enemy hand"
+    Widgets.small(owner .. " - open for " .. turnCount(turns),
+        side.x, side.y + 386, side.w, Theme.brass)
+
+    local y = side.y + 408
+    local hand = m.hands[foe]
+    if #hand == 0 then
+        Widgets.tiny("No cards.", side.x + 18, y + 4, side.w, Theme.faint)
+        return
+    end
+    for i = 1, #hand do
+        local card = Cards.byId[hand[i]]
+        if card then
+            local rect = {x = side.x, y = y + (i - 1) * (OPEN_H + OPEN_GAP),
+                          w = side.w, h = OPEN_H}
+            local colour = Theme.cardColour(card)
+            love.graphics.setColor(Theme.panel)
+            love.graphics.rectangle("fill", rect.x, rect.y, rect.w, rect.h, 6)
+            love.graphics.setColor(colour)
+            love.graphics.rectangle("fill", rect.x, rect.y, 4, rect.h, 2)
+            love.graphics.setColor(Theme.text)
+            love.graphics.setFont(Theme.small)
+            love.graphics.print(card.name, rect.x + 14, rect.y + 3)
+            love.graphics.setColor(colour)
+            love.graphics.setFont(Theme.tiny)
+            love.graphics.printf(string.upper(card.type) .. " - T"
+                .. card.tier, rect.x, rect.y + 6, rect.w - 8, "right")
         end
     end
 end

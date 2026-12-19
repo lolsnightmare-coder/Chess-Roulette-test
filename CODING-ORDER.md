@@ -36,11 +36,11 @@ These files use `src/chess.lua` and the Stage 1 files only.
 
 3. `src/cards.lua` (885 lines). The card list, the rarities, the curse cards and
    the card effects. This is the largest file. Write it after the rules.
-4. `src/match.lua` (343 lines). One game: board, hands, clock, card draws. It
+4. `src/match.lua` (378 lines). One game: board, hands, clock, card draws. It
    needs `chess.lua` and `cards.lua`.
 5. `src/openings.lua` (216 lines). The opening book. It needs `chess.lua`.
    It picks a book move by board position.
-6. `src/bot.lua` (1671 lines). The computer player for 600 to 2000 Elo. It looks
+6. `src/bot.lua` (1699 lines). The computer player for 600 to 2000 Elo. It looks
    at `match.lua`, `cards.lua` and `openings.lua`. It scores positions with
    piece squares, pawn structure, rook files, the 7th rank, king pressure on
    the enemy king and a tapered king score, then searches with a transposition
@@ -82,7 +82,8 @@ Write these three files before any screen. Every screen uses them.
 
 14. `src/ui/board.lua` (160 lines). Draws the board, the pieces and the marks.
     It uses `theme.lua` and `assets.lua`.
-15. `src/ui/hand.lua` (137 lines). Draws the hand of cards. It uses
+15. `src/ui/hand.lua` (183 lines). Draws the hand of cards and the open enemy
+    hand. It uses
     `cards.lua`, `theme.lua`, `widgets.lua` and `board.lua`.
 16. `src/ui/menu.lua` (122 lines). The title screen. It uses `profile.lua`,
     `achievements.lua`, `puzzles.lua` and `campaign.lua`.
@@ -91,7 +92,7 @@ Write these three files before any screen. Every screen uses them.
 
 ## Stage 5: the app
 
-18. `src/ui/app.lua` (916 lines). The screen router. It holds the game state and
+18. `src/ui/app.lua` (967 lines). The screen router. It holds the game state and
     connects every file above. `main.lua` calls it. Write this file last,
     because it needs all the other files.
 
@@ -101,12 +102,12 @@ game, and a card draw must show.
 ## Stage 6: tests and build
 
 19. `test/run_chess.lua` (118 lines). Tests the rules.
-20. `test/run_cards.lua` (595 lines). Tests cards, match and bot.
-    `test/train_selfplay.lua` (664 lines). 5000-game self-play training and
+20. `test/run_cards.lua` (693 lines). Tests cards, match and bot.
+    `test/train_selfplay.lua` (669 lines). 5000-game self-play training and
     mistake audit for the bot.
 21. `test/run_core.lua` (224 lines). Tests profile, settings, achievements,
     campaign, puzzles and replay.
-22. `test/smoke_ui.lua` (165 lines). Starts the app with a fake `love` table.
+22. `test/smoke_ui.lua` (177 lines). Starts the app with a fake `love` table.
 23. `test/all.lua` (8 lines). Runs the four files above.
 24. `build.sh`. Makes `assets.love`, then `chess-roulette.love`.
 

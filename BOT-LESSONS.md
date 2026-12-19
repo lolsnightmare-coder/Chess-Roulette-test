@@ -151,6 +151,21 @@ merged bot used 102 cards and the old bot used 128 cards.
 The next training run should test a lower card margin for guard cards when
 the king is in danger. It should also test a stronger king safety weight.
 
+## 8. How to run the training again
+
+Run this command from the project root with LuaJIT:
+
+```
+luajit test/train_selfplay.lua run 2
+```
+
+The run uses 4 workers and writes its log to standard output. It needs about
+40 minutes on a busy 4-core machine. A quick check of one worker is:
+
+```
+luajit test/train_selfplay.lua worker bench 2 8
+```
+
 ## 9. Guard card fix and the new audit
 
 Cause: in lost positions the bot refused to spend a turn on a card.
@@ -173,44 +188,51 @@ New audit, 360 games, same seeds:
 - Audit score: 53.6% to 58.6%.
 - kingLosses: 304 to 348.
 - throwLoss: 110 to 103.
+
+Later note: the rule was removed on 19 December 2026. It gave away turns.
+A static score below -250 is not a lost position (about 2.5 pawns down), and
+the rule ran again on every turn while the score stayed low. In 32 recorded
+games the new bot used a card under the rule 2.3 times per lost game, and in
+9 of the 18 lost games such a card use was its last action before the loss.
+A/B test on the same 64 paired games at depth 2 against the old bot
+(commit 60cd9f8), plain Lua 5.1, cards on from round 1:
+- With the rule: 30 wins, 0 draws, 34 losses (46.9%).
+- Rule off: 37 wins, 3 draws, 24 losses (60.2%).
+Card margin 50 instead of 75 and the old evaluation weights gave no clear
+change (16 wins, 16 losses on the same 32 games each).
 - loserHeldGuardThrow: 51 to 27.
 
-The audit output now also prints loserHeldGuardThrow and
-loserHeldGuardEarly.
+The audit output also prints loserHeldGuardThrow and loserHeldGuardEarly.
 
-## 8. How to run the training again
+## 10. Draw, Peek and hand rules
 
-Run this command from the project root with LuaJIT:
+A draw shows the first three cards of a shuffled pool of ready cards at the
+current tier. The pool holds both abilities and curses, so the first two
+cards can be two abilities, two curses, or one of each.
 
-```
-luajit test/train_selfplay.lua run 2
-```
+Peek sets the open-hand timer on the other side for three turns. A player who
+uses Peek sees the bot hand while the timer runs. The bot hand shows in the
+side panel, below the player hand. Hand cards show their type line, ABILITY
+or CURSE.
 
-The run uses 4 workers and writes its log to standard output. It needs about
-40 minutes on a busy 4-core machine. A quick check of one worker is:
+The status line shows the result first. The open-hand note is on its own line
+below it. When both hands are open, the note says "Both hands are open."
 
-```
-luajit test/train_selfplay.lua worker bench 2 8
-```
+The play screen also shows the active effects for both sides, the material
+lead and the last card played.
 
-## 10. Draw mix, Peek direction, and card type in hand
+The bot knows its own hand cards. It reads the other hand only while the
+open-hand timer runs on that hand. A closed hand uses an average card value.
+An open hand uses the real cards, so a hand of curses scores lower for its
+owner than a hand of abilities. The bot search uses the same rule.
 
-A draw now shows two cards that can be both abilities, both curses, or one
-ability and one curse. The third card is always a random card.
+The self-play benchmark gives both sides the free first draw after the
+opening, so the cards start in the first round. On 8 self-play games at
+depth 2, the bot used 9.38 cards per game on average and gave no curse
+over an ability in a draw.
 
-Peek now opens the enemy hand.
-Before, Peek set the open hand timer on the user.
-Now it sets the timer on the other side.
-So a player who plays Peek sees the bot hand.
-
-Hand cards show the type line.
-The line says ABILITY or CURSE.
-Curses are visible in the hand.
-
-The status line says when a hand is open.
-It says "The bot's hand is open to you." or
-"Your hand is open to the bot."
-
-The draw rule test changed.
-The old test expected a draw with an ability and a curse.
-The new test checks that draw cards are known cards.
+`test/run_cards.lua` checks that a draw has three different cards at the
+current tier or lower, that all three pairs of card types can appear, that
+Peek opens the other hand for three turns and keeps the turn, that the
+effect text lists the active effects, and that the bot uses the other hand
+only while it is open.

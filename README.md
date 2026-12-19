@@ -105,6 +105,10 @@ The draw shows two cards that can be both abilities, both curses, or one
 ability and one curse. The third card is always a random card. Curses can
 hurt you. You may still pick one for a surprise.
 
+Peek opens the other hand for three turns. While the bot hand is open, the
+side panel shows the bot cards below your hand. The side panel also shows the
+active effects for both sides, the material lead and the last card played.
+
 Open the CARD CODEX screen on the title screen to read all 53 cards.
 
 ---
@@ -143,13 +147,16 @@ its move unless a card is much better. A free card costs nothing, so it uses
 one when the position gets better. The card search follows card effects such
 as frozen pieces, shields and a safe king, so it sees when a card is needed to
 save the king. A curse hurts the bot, so it does not play one. The bot never
-reads your hand. You are always White and move first.
+reads your hand while it is closed. When the bot plays Peek, it reads your
+hand while the open-hand timer runs. You are always White and move first.
 
 The bot deep-scores the best square pick of every card in its hand, so one
 card cannot hide another card. In a draw it never picks a curse over an
 ability. `test/train_bot.lua` trains the positional weights with self-play
 games. `test/train_selfplay.lua` runs 5000 card-enabled self-play games and
-audits the bot for mistakes. `BOT-LESSONS.md` records the test results, the
+audits the bot for mistakes. The self-play games give both sides the free
+first draw in the first round, as a normal game does. `BOT-LESSONS.md` records
+the test results, the
 learned weights and the mistakes.
 
 ### Campaign
@@ -217,13 +224,13 @@ src/ui/theme.lua         colours, board themes, fonts
 src/ui/widgets.lua       small drawing helpers
 src/ui/assets.lua        loads pictures and sounds
 src/ui/board.lua         draws the board and finds squares
-src/ui/hand.lua          the hand and the draw picker
+src/ui/hand.lua          the hand, the open enemy hand and the draw picker
 src/ui/menu.lua          the title screen
 src/ui/screens.lua       profile, settings, achievements, codex, campaign,
                          puzzles, tutorial and replay screens
 src/ui/app.lua           screen router, input, bot turns, results
 test/run_chess.lua       chess rules tests
-test/run_cards.lua       card, match and bot tests (102 tests)
+test/run_cards.lua       card, match and bot tests (121 tests)
 test/train_bot.lua       self-play training for the bot weights
 test/train_selfplay.lua  5000-game self-play training and mistake audit
 test/run_core.lua        profile, settings, achievement, replay, campaign,
@@ -275,9 +282,9 @@ a person can read and edit them.
 | Test file | Checks |
 | --- | --- |
 | `run_chess.lua` | 32 chess rule tests |
-| `run_cards.lua` | 102 card, match, save, opening and bot tests |
+| `run_cards.lua` | 121 card, match, save, opening and bot tests |
 | `run_core.lua` | 67 profile, settings, achievement, replay, campaign, puzzle, new card and hint tests |
-| `smoke_ui.lua` | 22 screen and click tests with a fake LÖVE table |
+| `smoke_ui.lua` | 24 screen and click tests with a fake LÖVE table |
 
 The tests use plain Lua 5.1. They do not need LÖVE, a window or a sound card.
 

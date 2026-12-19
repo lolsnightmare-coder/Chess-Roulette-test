@@ -171,6 +171,44 @@ ok("a tier 1 offer holds tier 1 cards only",
     Cards.byId[offer[1]].tier == 1 and Cards.byId[offer[2]].tier == 1
     and Cards.byId[offer[3]].tier == 1)
 
+-- A draw has 3 different cards at the current tier or lower.
+-- The first two cards can be two abilities, two curses, or one of each.
+local function offerWithSeed(tier, seed)
+    local calls = 0
+    return Cards.offer(tier, function(i)
+        calls = calls + 1
+        return ((seed * 37 + calls * 17) % i) + 1
+    end)
+end
+local distinctOk = true
+local kinds = {}
+for seed = 1, 200 do
+    local ids = offerWithSeed(1, seed)
+    local seen, count = {}, 0
+    for i = 1, 3 do
+        local card = Cards.byId[ids[i]]
+        if card and card.tier <= 1 and not seen[ids[i]] then
+            seen[ids[i]] = true
+            count = count + 1
+        end
+    end
+    if count ~= 3 then distinctOk = false end
+    local a, b = Cards.byId[ids[1]], Cards.byId[ids[2]]
+    if a and b then kinds[a.type .. "+" .. b.type] = true end
+end
+ok("a draw has 3 different cards at the tier or lower", distinctOk)
+ok("a draw can hold two abilities", kinds["ability+ability"])
+ok("a draw can hold two curses", kinds["curse+curse"])
+ok("a draw can hold one ability and one curse",
+    kinds["ability+curse"] or kinds["curse+ability"])
+local offer2 = Cards.offer(2, function(n) return n end)
+local tier2Ok = #offer2 == 3
+for _, id in ipairs(offer2) do
+    local card = Cards.byId[id]
+    if not card or card.tier > 2 then tier2Ok = false end
+end
+ok("a tier 2 offer holds tier 2 cards or lower", tier2Ok)
+
 -- Bot -------------------------------------------------------------------
 local board = Chess.fromFen("k7/8/8/8/8/8/8/K6Q w - - 1")
 local choice = Bot.chooseMove(board, "w", Chess.moves(board), 600)
@@ -408,6 +446,31 @@ m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = {"open_book"}, b = {}})
 moved = Match.useCard(m, 1, {})
 ok("open book is visible on the enemy turn", moved and moved.effects.w.openBook > 0)
 
+-- Peek opens the other hand for three turns and keeps the turn.
+m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = {"peek"}, b = {"swap"}})
+moved, err = Match.useCard(m, 1, {})
+ok("peek opens the bot hand", moved and moved.effects.b.openBook == 3, err)
+ok("peek keeps your own hand closed", moved and moved.effects.w.openBook == 0)
+ok("peek is a free action", moved and moved.chess.turn == "w")
+ok("effect text lists an open hand",
+    moved and Match.effectsText(moved, "b") == "hand open 3",
+    moved and Match.effectsText(moved, "b"))
+ok("effect text is empty with no effects",
+    moved and Match.effectsText(moved, "w") == "",
+    moved and Match.effectsText(moved, "w"))
+
+m = matchWith("4k3/8/8/4r3/8/8/8/4K3 w - - 0 1", {w = {"freeze"}, b = {}})
+moved = Match.useCard(m, 1, {sq("e5")})
+ok("effect text lists a frozen piece",
+    moved and Match.effectsText(moved, "b") == "frozen e5 3",
+    moved and Match.effectsText(moved, "b"))
+
+m = matchWith("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1", {w = {"shield"}, b = {}})
+moved = Match.useCard(m, 1, {sq("e2")})
+ok("effect text lists a shielded piece",
+    moved and Match.effectsText(moved, "w") == "shield e2 2",
+    moved and Match.effectsText(moved, "w"))
+
 -- Rewind after en passant restores both pawns.
 m = matchWith("4k3/8/8/8/8/8/8/4K3 b - - 0 1", {w = {}, b = {"rewind"}})
 m.chess.board[sq("d6")] = "wp"
@@ -590,6 +653,41 @@ m.pending = {colour = "w", cards = {"anchored", "silence", "skip"}}
 math.randomseed(7)
 ok("the bot drafts an ability over a curse on a lost board",
     Bot.chooseDraft(m, 1200) == 2, Bot.chooseDraft(m, 1200))
+
+-- Open hand and the bot -----------------------------------------------------
+-- The bot knows its own hand cards. It knows the other hand cards only while
+-- the open-hand timer runs on that hand.
+local handBoard = Chess.fromFen("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1")
+local plainFx = {w = {}, b = {}}
+ok("a known ability hand has a positive value",
+    Bot.handValue({"peek"}) > 0, Bot.handValue({"peek"}))
+ok("a known curse hand has a negative value",
+    Bot.handValue({"anchored"}) < 0, Bot.handValue({"anchored"}))
+ok("the bot scores its own abilities above its own curses",
+    Bot.evaluate(handBoard, "w", plainFx, {w = {"peek", "peek"}, b = {}})
+        > Bot.evaluate(handBoard, "w", plainFx,
+            {w = {"anchored", "anchored"}, b = {}}))
+ok("a closed enemy hand uses the average card value",
+    Bot.evaluate(handBoard, "w", plainFx, {w = {}, b = {"anchored", "anchored"}})
+        == Bot.evaluate(handBoard, "w", plainFx,
+            {w = {}, b = {"peek", "peek"}}))
+local openFx = {w = {}, b = {openBook = 3}}
+local curseHands = {w = {}, b = {"anchored", "anchored"}}
+ok("an open enemy hand uses the real cards",
+    Bot.evaluate(handBoard, "w", openFx, curseHands)
+        > Bot.evaluate(handBoard, "w", plainFx, curseHands))
+ok("the search uses the open enemy hand",
+    Bot.search(handBoard, "w", 1, -math.huge, math.huge, 0, openFx, curseHands)
+        > Bot.search(handBoard, "w", 1, -math.huge, math.huge, 0,
+            plainFx, curseHands))
+
+m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1",
+    {w = {"anchored", "anchored"}, b = {}})
+local closedScore = Bot.scoreMatch(m, "b")
+m.effects.w.openBook = 3
+local peekScore = Bot.scoreMatch(m, "b")
+ok("the bot uses the player hand after its Peek", peekScore > closedScore,
+    closedScore .. " vs " .. peekScore)
 
 print(string.format("\n%d passed, %d failed", pass, fail))
 os.exit(fail == 0 and 0 or 1)

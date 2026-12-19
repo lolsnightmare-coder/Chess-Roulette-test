@@ -90,7 +90,12 @@ local function playGame(wWhite, wBlack, movesSeq, seed, depth, collect)
     math.randomseed(seed)
     local m = Match.new({cards = true})
     m.chess = Chess.fromMoves(movesSeq)
+    -- Give the free first draw again for the opening position. The draw from
+    -- Match.new used the start position. Both sides get a card in the first
+    -- round, as in a normal game.
     m.pending = nil
+    m.queue = {"w", "b"}
+    m = Match.nextDraft(m)
     local actions, plies = 0, 0
     local cardsUsed = {w = 0, b = 0}
     local usedBy = {}

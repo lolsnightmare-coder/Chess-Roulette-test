@@ -762,15 +762,8 @@ function App.update(dt)
 end
 
 -- Drawing ---------------------------------------------------------------
+-- Result and turn text come first. The open-hand note is a second line.
 local function statusLine(m)
-    local eb = m.effects and m.effects.b
-    if eb and eb.openBook and eb.openBook > 0 then
-        return "The bot's hand is open to you."
-    end
-    local ew = m.effects and m.effects.w
-    if ew and ew.openBook and ew.openBook > 0 then
-        return "Your hand is open to the bot."
-    end
     local result = Chess.result(m.chess)
     if result == "draw" then
         return "Draw at move " .. Chess.DRAW_MOVE .. ". Press R."
@@ -788,6 +781,57 @@ local function statusLine(m)
     else
         return "Bot is thinking. Move " .. m.chess.fullmove
     end
+end
+
+local function openHandNote(m)
+    local eb = m.effects and m.effects.b
+    local ew = m.effects and m.effects.w
+    local botOpen = eb and eb.openBook and eb.openBook > 0
+    local youOpen = ew and ew.openBook and ew.openBook > 0
+    if botOpen and youOpen then return "Both hands are open." end
+    if botOpen then return "The bot's hand is open to you." end
+    if youOpen then return "Your hand is open to the bot." end
+    return nil
+end
+
+local function materialText(m)
+    local total = {w = 0, b = 0}
+    for sq = 1, 64 do
+        local piece = m.chess.board[sq]
+        if piece then
+            local colour = Chess.colourOf(piece)
+            total[colour] = total[colour]
+                + (Bot.VALUE[Chess.typeOf(piece)] or 0)
+        end
+    end
+    local diff = (total.w - total.b) / 100
+    if diff == 0 then return "Material: even" end
+    return string.format("Material: +%g for %s", math.abs(diff),
+        diff > 0 and "you" or "the bot")
+end
+
+local function drawMatchInfo(m, side)
+    local viewer = handColour()
+    local foe = viewer == "w" and "b" or "w"
+    local y = side.y + side.h - 174
+    local own = Match.effectsText(m, viewer)
+    if own ~= "" then
+        Widgets.tiny("You: " .. own, side.x, y, side.w, Theme.dim)
+    end
+    local other = Match.effectsText(m, foe)
+    if other ~= "" then
+        Widgets.tiny((foe == "b" and "Bot: " or "Enemy: ") .. other,
+            side.x, y + 34, side.w, Theme.dim)
+    end
+
+    local parts = {materialText(m)}
+    local card = m.lastCard and Cards.byId[m.lastCard]
+    if card then
+        local who = m.lastCardBy == state.playerColour and "you" or "bot"
+        parts[#parts + 1] = "Last card: " .. card.name .. " (" .. who .. ")"
+    end
+    Widgets.tiny(table.concat(parts, "  |  "), side.x, y + 68, side.w,
+        Theme.faint)
 end
 
 local function modeName()
@@ -831,6 +875,11 @@ local function drawPlay()
         Theme.panel, Theme.line)
     Widgets.small(statusLine(m), side.x + 18, side.y + 14, side.w - 36,
         Theme.text)
+    local note = openHandNote(m)
+    if note then
+        Widgets.small(note, side.x + 18, side.y + 44, side.w - 36,
+            Theme.brass)
+    end
 
     if state.message then
         Widgets.small(state.message, side.x, side.y + side.h - 84, side.w,
@@ -866,6 +915,8 @@ local function drawPlay()
         state.settings.showCoords, state.slide)
     Hand.draw(m, state.cardStep and state.cardStep.index, handColour(),
         state.settings.animations and state.handAnim or 0)
+    Hand.drawOpen(m, handColour())
+    drawMatchInfo(m, side)
 
     if m.pending then
         Hand.drawDraft(m.pending)

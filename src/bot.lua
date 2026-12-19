@@ -373,11 +373,44 @@ end
 -- Piece values decide the board phase. Pawns and kings do not count.
 local PHASE = {n = 1, b = 1, r = 2, q = 4}
 
--- Card effects and hand size score on the same board as the move search.
+-- Value of a hand when the viewer knows the cards. An ability helps the
+-- holder. A curse hurts the holder. A closed hand uses HAND_AVERAGE for
+-- each card.
+local HAND_AVERAGE = 18
+function Bot.handValue(ids)
+    local score = 0
+    for i = 1, #(ids or {}) do
+        local card = Cards.byId[ids[i]]
+        if card then
+            local worth = HAND_AVERAGE + 6 * (card.tier or 1)
+            if card.type == Cards.CURSE then
+                score = score - worth
+            elseif card.free then
+                score = score + worth + 6
+            else
+                score = score + worth
+            end
+        end
+    end
+    return score
+end
+
+-- Hand score for `side` as seen by `viewer`. The viewer knows its own hand.
+-- It knows the other hand only while that hand's openBook timer runs.
+local function seenHandScore(effects, hands, side, viewer)
+    local ids = hands and hands[side] or {}
+    local e = effects and effects[side]
+    if viewer and (viewer == side or (e and (e.openBook or 0) > 0)) then
+        return Bot.handValue(ids)
+    end
+    return HAND_AVERAGE * #ids
+end
+
+-- Card effects and hand value score on the same board as the move search.
 -- Positive is good for the owner of the effect. The static part does not
 -- change with the board. Frozen, shielded and spy values follow the piece
 -- on the board, so they stay correct at search leaves.
-local function effectStaticScore(e, handCount)
+local function effectStaticScore(e, handScore)
     local score = 0
     if e then
         score = score + 35 * (e.kingSafe or 0)
@@ -391,7 +424,7 @@ local function effectStaticScore(e, handCount)
             score = score - 5 * e.openBook
         end
     end
-    if handCount then score = score + 18 * handCount end
+    if handScore then score = score + handScore end
     return score
 end
 
@@ -416,8 +449,8 @@ local function effectDynamicScore(board, e)
     return score
 end
 
-local function effectSideScore(board, e, handCount)
-    return effectStaticScore(e, handCount) + effectDynamicScore(board, e)
+local function effectSideScore(board, e, handScore)
+    return effectStaticScore(e, handScore) + effectDynamicScore(board, e)
 end
 
 -- Static evaluation from the point of view of `colour`. When card effects or
@@ -449,8 +482,8 @@ function Bot.evaluate(s, colour, effects, hands)
     local black = sideEval(board, "b", phase, wkFile, wkRank)
     local score = colour == "w" and white - black or black - white
     if not effects and not hands then return score end
-    local wHand = hands and #(hands.w or {}) or nil
-    local bHand = hands and #(hands.b or {}) or nil
+    local wHand = hands and seenHandScore(effects, hands, "w", colour)
+    local bHand = hands and seenHandScore(effects, hands, "b", colour)
     local ew = effects and effects.w
     local eb = effects and effects.b
     local wScore = effectSideScore(board, ew, wHand)
@@ -633,7 +666,7 @@ local function activeEffects(effects)
     return nil
 end
 
-local function newCtx(limit, effects, hands)
+local function newCtx(limit, effects, hands, viewer)
     -- Effects stay fixed during one search, so a fresh TT per search is safe
     -- with card rules on. This keeps the TT fast when a card is active.
     local ctx = {
@@ -643,8 +676,8 @@ local function newCtx(limit, effects, hands)
         effects = effects, restrict = activeEffects(effects), hands = hands,
     }
     if effects or hands then
-        local wHand = hands and #(hands.w or {}) or nil
-        local bHand = hands and #(hands.b or {}) or nil
+        local wHand = hands and seenHandScore(effects, hands, "w", viewer)
+        local bHand = hands and seenHandScore(effects, hands, "b", viewer)
         local ew = effects and effects.w
         local eb = effects and effects.b
         ctx.staticCardTerm = effectStaticScore(ew, wHand)
@@ -994,8 +1027,8 @@ function Bot.quiesce(s, colour, alpha, beta, depth)
     return quiesce(ctx, s, colour, alpha, beta, depth or Bot.QDEPTH, 0)
 end
 
-function Bot.search(s, colour, depth, alpha, beta, ply, effects, hands)
-    local ctx = newCtx(nil, effects, hands)
+function Bot.search(s, colour, depth, alpha, beta, ply, effects, hands, viewer)
+    local ctx = newCtx(nil, effects, hands, viewer or colour)
     local p = ply or 0
     -- A card search starts with no move order. A short search first fills the
     -- table with a good move, so the deep pass cuts more nodes.
@@ -1020,7 +1053,7 @@ end
 -- from best to worst: {{move = move, score = n}, ...}.
 local function rootSearch(chess, colour, moves, maxDepth, exactAll, effects, hands)
     chess = withTurn(chess, colour)
-    local ctx = newCtx(nil, effects, hands)
+    local ctx = newCtx(nil, effects, hands, colour)
     local ordered = {}
     for i = 1, #moves do ordered[i] = moves[i] end
     local final = {}
@@ -1106,7 +1139,8 @@ end
 -- better result than the best move. A free card keeps the turn, so it only
 -- has to make the position better. A curse hurts the bot that plays it, so
 -- its score is lower and the bot keeps the curse in the hand.
--- The bot only looks at its own hand. It never reads the player's hand.
+-- The bot knows its own hand cards. It reads the other hand only while the
+-- open-hand timer runs on that hand (from Peek).
 
 -- Score a whole match state from the point of view of `colour`.
 function Bot.scoreMatch(m, colour)
@@ -1127,10 +1161,10 @@ local function valueOf(m, colour, depth)
     local look = math.max(depth, 0)
     if side == colour then
         return Bot.search(m.chess, colour, look, -math.huge, math.huge,
-            1, m.effects, m.hands)
+            1, m.effects, m.hands, colour)
     end
     return -Bot.search(m.chess, side, look, -math.huge, math.huge,
-        1, m.effects, m.hands)
+        1, m.effects, m.hands, colour)
 end
 
 local function copyList(list)
@@ -1576,12 +1610,6 @@ function Bot.act(m, colour, elo)
             margin = 0
         elseif book then
             margin = 250
-        end
-        if not (card and card.free) and Bot.scoreMatch(m, colour) < -250 then
-            -- The side is lost anyway. Spend the turn on a card that costs
-            -- the turn even when the best move looks better. This stops
-            -- the side from holding cards in hand until the loss.
-            margin = -math.huge
         end
         if cardValue > moveValue + margin then
             local nextState = Match.useCard(m, cardIndex, cardSquares)
