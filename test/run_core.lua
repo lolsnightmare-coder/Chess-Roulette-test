@@ -39,6 +39,28 @@ ok("settings cycle the theme", Settings.cycleTheme(s) == 2, s.theme)
 ok("settings keep values through a save", Settings.fromData(Settings.toData(s)).volume == 0.3)
 local badSave = Settings.fromData({volume = 99, theme = 42})
 ok("settings ignore bad saved values", badSave.volume == 0.7 and badSave.theme == 1)
+ok("there are sixteen board themes", #Settings.THEMES == 16, #Settings.THEMES)
+ok("there are six piece styles", #Settings.STYLES == 6, #Settings.STYLES)
+ok("there are four animation speeds", #Settings.SPEEDS == 4, #Settings.SPEEDS)
+ok("settings reject a bad style", Settings.set(s, "style", 99) == false)
+ok("settings reject a bad speed", Settings.set(s, "speed", 0) == false)
+ok("settings cycle the piece style", Settings.cycleStyle(s) == 2, s.style)
+ok("the piece style has a name", Settings.styleName(s) == Settings.STYLES[2])
+ok("settings cycle the speed", Settings.cycleSpeed(s) == 3, s.speed)
+ok("fast speed has factor 0.5", Settings.speedFactor(s) == 0.5,
+    Settings.speedFactor(s))
+Settings.set(s, "speed", 2)
+ok("normal speed has factor 1", Settings.speedFactor(s) == 1,
+    Settings.speedFactor(s))
+Settings.set(s, "speed", 4)
+ok("instant speed has factor 0", Settings.speedFactor(s) == 0)
+Settings.set(s, "speed", 1)
+ok("slow speed has factor 2", Settings.speedFactor(s) == 2)
+ok("sound switches toggle", Settings.toggle(s, "soundOn") == false
+    and Settings.toggle(s, "clickSounds") == false)
+local sSaved = Settings.fromData(Settings.toData(s))
+ok("the new settings survive a save", sSaved.style == 2 and sSaved.speed == 1
+    and sSaved.soundOn == false and sSaved.clickSounds == false)
 
 -- Profile ----------------------------------------------------------------
 local p = Profile.new()
@@ -164,6 +186,71 @@ local pgn = Replay.toPgn(r)
 ok("PGN has a result header", pgn:find('%[Result "1%-0"%]') ~= nil)
 ok("PGN has the move text", pgn:find("1. e4") ~= nil)
 ok("PGN has the card comment", pgn:find("{Shield}") ~= nil)
+local lines = Replay.pgnLines(r)
+ok("the PGN text splits into lines", #lines > 5 and lines[1]:find("Event") ~= nil)
+local simple = Replay.new({white = "You", black = "Bot 900", result = "*"})
+for _, spec in ipairs({
+    {"w", 1, "p", "e2", "e4"}, {"b", 1, "p", "e7", "e5"},
+}) do
+    Replay.addMove(simple, {
+        colour = spec[1], fullmove = spec[2], piece = spec[3],
+        from = Chess.parseSquare(spec[4]), to = Chess.parseSquare(spec[5]),
+    })
+end
+local simpleBack, simpleErr = Replay.fromPgn(Replay.toPgn(simple))
+ok("a PGN reads back into a replay", simpleBack ~= nil, simpleErr)
+ok("the read replay has the same moves", simpleBack
+    and Replay.countMoves(simpleBack) == 2)
+local back, pgnErr = Replay.fromPgn(pgn)
+ok("a synthetic castling line from move 1 is refused", back == nil
+    and pgnErr ~= nil, pgnErr)
+
+-- A full round trip with captures, a draft and a card.
+local rt = Replay.new({
+    white = "You", black = "Bot 900", result = "1-0",
+    date = "2026.12.21", whiteElo = 1200, blackElo = 900,
+    mode = "bot", seed = 42, event = "Chess Roulette",
+    round = "1", timeControl = "-", variant = "Chess Roulette",
+})
+local function addReal(fullmove, colour, fromName, toName)
+    local name = fromName .. toName
+    local state = Chess.fromMoves({})
+    -- Build the board up to this move from the entries already added.
+    for _, entry in ipairs(rt.entries) do
+        if entry.kind == "move" then
+            local mv = Chess.findMove(state, entry.from, entry.to, entry.promo)
+            state = Chess.applyMove(state, mv)
+        end
+    end
+    local from, to = Chess.parseSquare(fromName), Chess.parseSquare(toName)
+    local mv = Chess.findMove(state, from, to)
+    Replay.addMove(rt, {
+        colour = colour, fullmove = fullmove,
+        piece = Chess.typeOf(mv.piece), from = from, to = to,
+        capture = mv.capture, promo = mv.promo,
+    })
+end
+Replay.addDraft(rt, "w", "shield")
+addReal(1, "w", "e2", "e4")
+Replay.addCard(rt, "w", "Shield")
+addReal(1, "b", "d7", "d5")
+addReal(2, "w", "e4", "d5")
+addReal(2, "b", "d8", "d5")
+local rstats = Replay.stats(rt)
+ok("replay stats count moves and captures", rstats.moves == 4
+    and rstats.captures == 2 and rstats.cards == 1 and rstats.drafts == 1,
+    rstats.moves)
+ok("replay stats count each colour", rstats.byColour.w == 2
+    and rstats.byColour.b == 2)
+local rtPgn = Replay.toPgn(rt)
+local rtBack, rtErr = Replay.fromPgn(rtPgn)
+ok("the full PGN reads back", rtBack ~= nil, rtErr)
+ok("the round trip gives the same PGN text", rtBack
+    and Replay.toPgn(rtBack) == rtPgn)
+local badBack, badWhy = Replay.fromPgn("[Event \"x\"]\n\n1. e4 Qz9")
+ok("a bad move is refused with a reason", badBack == nil and badWhy ~= nil)
+local emptyBack, emptyWhy = Replay.fromPgn("[Event \"x\"]\n\n*")
+ok("a PGN with no moves is refused", emptyBack == nil and emptyWhy ~= nil)
 
 -- Profile extra stats ------------------------------------------------------
 local st = Profile.new()

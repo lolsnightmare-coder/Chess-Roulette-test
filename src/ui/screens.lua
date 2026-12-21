@@ -126,8 +126,14 @@ end
 
 -- Settings --------------------------------------------------------------
 local function settingsRow(key, label, y, valueText, active)
-    Widgets.small(label, 80, y + 12, 420)
-    add("setting", key, 620, y, 300, 42, valueText, active)
+    Widgets.small(label, 80, y + 9, 420)
+    add("setting", key, 620, y, 300, 38, valueText, active)
+end
+
+local function pickerRow(key, label, y, valueText)
+    Widgets.small(label .. ": " .. valueText, 80, y + 9, 520)
+    add(key, -1, 620, y, 60, 38, "<")
+    add(key, 1, 740, y, 60, 38, ">")
 end
 
 function Screens.settings(s)
@@ -135,37 +141,45 @@ function Screens.settings(s)
     local w = love.graphics.getWidth()
     header("SETTINGS", "Sound, look and play options.")
 
-    Widgets.panel({x = 60, y = 105, w = 880, h = 570})
-    local y = 125
+    Widgets.panel({x = 60, y = 105, w = 880, h = 580})
+    local y = 118
+    local step = 44
     settingsRow("volume", "Sound volume", y,
         string.format("%d%%", math.floor(s.volume * 100 + 0.5)))
-    y = y + 56
+    y = y + step
     settingsRow("music", "Music volume", y,
         string.format("%d%%", math.floor(s.music * 100 + 0.5)))
-    y = y + 56
+    y = y + step
+    settingsRow("soundOn", "All sounds", y,
+        s.soundOn and "ON" or "OFF", s.soundOn)
+    y = y + step
+    settingsRow("clickSounds", "Button clicks", y,
+        s.clickSounds and "ON" or "OFF", s.clickSounds)
+    y = y + step
     settingsRow("animations", "Card animations", y,
         s.animations and "ON" or "OFF", s.animations)
-    y = y + 56
+    y = y + step
     settingsRow("showHints", "Show move dots", y,
         s.showHints and "ON" or "OFF", s.showHints)
-    y = y + 56
+    y = y + step
     settingsRow("showCoords", "Show board letters", y,
         s.showCoords and "ON" or "OFF", s.showCoords)
-    y = y + 56
+    y = y + step
     settingsRow("autoSave", "Save profile at once", y,
         s.autoSave and "ON" or "OFF", s.autoSave)
-    y = y + 56
+    y = y + step
     settingsRow("fastBot", "Fast bot moves", y,
         s.fastBot and "ON" or "OFF", s.fastBot)
-    y = y + 56
-
-    Widgets.small("Board theme: " .. Settings.themeName(s), 80, y + 12, 420)
-    add("theme", -1, 620, y, 60, 42, "<")
-    add("theme", 1, 740, y, 60, 42, ">")
-    y = y + 56
+    y = y + step
+    pickerRow("speed", "Animation speed", y, Settings.speedName(s))
+    y = y + step
+    pickerRow("style", "Piece style", y, Settings.styleName(s))
+    y = y + step
+    pickerRow("theme", "Board theme", y, Settings.themeName(s))
+    y = y + step
 
     Widgets.small("Click a row to change it. Changes save at once.",
-        80, y + 8, 700, Theme.faint)
+        80, y + 4, 700, Theme.faint)
 
     backButton()
 end
@@ -213,40 +227,61 @@ end
 -- Card codex ------------------------------------------------------------
 local CODEX_PER_PAGE = 21
 
-function Screens.codex(page)
+-- Each room is a filter for the codex list.
+Screens.CODEX_ROOMS = {
+    {name = "All", test = function() return true end},
+    {name = "Abilities", test = function(c) return c.type == "ability" end},
+    {name = "Curses", test = function(c) return c.type == "curse" end},
+    {name = "Free", test = function(c) return c.free == true end},
+    {name = "Tier 3", test = function(c) return c.tier == 3 end},
+}
+
+function Screens.codex(page, room)
     begin()
     page = page or 1
-    local total = #Cards.all
+    room = room or 1
+    if room < 1 or room > #Screens.CODEX_ROOMS then room = 1 end
+    local filter = Screens.CODEX_ROOMS[room].test
+    local list = {}
+    for _, card in ipairs(Cards.all) do
+        if filter(card) then list[#list + 1] = card end
+    end
+    local total = #list
     local maxPage = math.max(1, math.ceil(total / CODEX_PER_PAGE))
     if page > maxPage then page = maxPage end
     if page < 1 then page = 1 end
 
     header("CARD CODEX",
-        total .. " cards. Card tier 1 opens at move 6, tier 2 at 20, tier 3 at 32.")
+        #Cards.all .. " cards. " .. Screens.CODEX_ROOMS[room].name .. ": "
+        .. total .. ". Tier 1 opens at move 6, tier 2 at 20, tier 3 at 32.")
 
     local first = (page - 1) * CODEX_PER_PAGE + 1
     local last = math.min(total, first + CODEX_PER_PAGE - 1)
     local idx = 0
     for i = first, last do
-        local card = Cards.all[i]
+        local card = list[i]
         local col = idx % 3
         local row = math.floor(idx / 3)
         local x = 30 + col * 318
-        local y = 108 + row * 78
+        local y = 108 + row * 76
         idx = idx + 1
         love.graphics.setColor(Theme.panel)
-        love.graphics.rectangle("fill", x, y, 306, 70, 8)
+        love.graphics.rectangle("fill", x, y, 306, 68, 8)
         love.graphics.setColor(Theme.cardColour(card))
-        love.graphics.rectangle("fill", x, y, 6, 70, 3)
+        love.graphics.rectangle("fill", x, y, 6, 68, 3)
         Widgets.small(card.name, x + 14, y + 5, 200, Theme.text)
         Widgets.tiny("tier " .. card.tier .. " - " .. card.type,
             x + 180, y + 7, 116, Theme.faint)
-        Widgets.tiny(card.desc, x + 14, y + 25, 286, Theme.dim)
+        Widgets.tiny(card.desc, x + 14, y + 24, 286, Theme.dim)
         if card.free then
-            Widgets.tiny("free", x + 252, y + 52, 44, Theme.gold)
+            Widgets.tiny("free", x + 252, y + 48, 44, Theme.gold)
         end
     end
 
+    for i, roomDef in ipairs(Screens.CODEX_ROOMS) do
+        add("coderoom", i, 150 + (i - 1) * 124, 676, 116, 36,
+            roomDef.name, i == room)
+    end
     add("codepage", page - 1, 340, 724, 120, 44, "<", false)
     Widgets.small("Page " .. page .. " of " .. maxPage, 480, 736, 100,
         Theme.dim, "center")
@@ -463,6 +498,85 @@ Screens.TUTORIAL_PAGES = {
             "and its full text.",
         },
     },
+    {
+        title = "Card locks and guards",
+        lines = {
+            "Some cards lock a piece type for a few turns.",
+            "A locked rook, bishop, knight or queen cannot move.",
+            "A frozen king stays on its square.",
+            "",
+            "A guard card saves one piece type from capture.",
+            "A guarded queen cannot be taken by a move.",
+            "",
+            "Cleanse clears every lock and every move curse.",
+        },
+    },
+    {
+        title = "The third card pack",
+        lines = {
+            "Slide moves a bishop. Tower moves a rook.",
+            "Turncoat turns one enemy pawn into your pawn.",
+            "Sunbeam puts a pawn on a light square. Shade puts",
+            "a knight on a dark square.",
+            "",
+            "Guard Small saves knights and bishops. Royal Guard",
+            "saves the queen and the rooks. Levy adds two pawns.",
+            "",
+            "Beware Red Mist and Hunger: your next move must",
+            "take a piece.",
+        },
+    },
+    {
+        title = "Settings and piece styles",
+        lines = {
+            "SETTINGS has sixteen board themes.",
+            "Piece style tints the pieces: Classic, Ivory, Jade,",
+            "Rose, Steel and Gold.",
+            "",
+            "Animation speed sets how fast moves and draws play.",
+            "Instant moves the pieces with no slide.",
+            "",
+            "All sounds and Button clicks have their own switch.",
+        },
+    },
+    {
+        title = "Puzzles and packs",
+        lines = {
+            "The puzzle list has 6030 positions in 30 packs.",
+            "Each one is checked: one move takes the enemy king.",
+            "The side to move can be White or Black.",
+            "",
+            "Read the hint under the puzzle name.",
+            "A solved puzzle turns green and stays solved.",
+            "Each first solve gives 20 XP.",
+        },
+    },
+    {
+        title = "Replay and PGN tools",
+        lines = {
+            "Every finished game is kept in REPLAYS.",
+            "The replay screen shows the moves, the cards and",
+            "the draws.",
+            "",
+            "Press P to save the last game as last_game.pgn.",
+            "The PGN screen shows the full PGN text.",
+            "SAVE writes replay.pgn. COPY puts the text on the",
+            "clipboard when the system has one.",
+        },
+    },
+    {
+        title = "Goals and profile",
+        lines = {
+            "There are 65 goals. Each one gives 25 XP.",
+            "Goals watch wins, streaks, rating, cards, puzzles,",
+            "campaign stages, gauntlet runs and every mode.",
+            "",
+            "STATS shows card tiers, wins by colour, the longest",
+            "game and the fastest win.",
+            "",
+            "Titles go from Beginner to Grandmaster at 2800 XP.",
+        },
+    },
 }
 
 function Screens.tutorial(page)
@@ -502,10 +616,11 @@ end
 
 function Screens.replay(r)
     begin()
+    local st = Replay.stats(r)
     header("LAST GAME",
         "Result " .. Replay.resultString(r) .. " - "
-        .. count(Replay.countMoves(r), "move") .. ", "
-        .. count(Replay.countCards(r), "card") .. ".")
+        .. count(st.moves, "move") .. ", " .. count(st.cards, "card")
+        .. ", " .. count(st.captures, "capture") .. ".")
     Widgets.panel({x = 60, y = 105, w = 880, h = 560})
 
     local moves = {}
@@ -515,9 +630,13 @@ function Screens.replay(r)
             if entry.colour == "w" then
                 prefix = (entry.fullmove or "?") .. ". "
             end
-            moves[#moves + 1] = prefix .. Replay.san(entry)
+            local text = prefix .. Replay.san(entry)
+            if entry.capture then text = text .. "  x" end
+            moves[#moves + 1] = text
         elseif entry.kind == "card" then
             moves[#moves + 1] = "{" .. (entry.name or "card") .. "}"
+        elseif entry.kind == "draft" then
+            moves[#moves + 1] = "{draw: " .. (entry.id or "?") .. "}"
         end
     end
 
@@ -533,14 +652,49 @@ function Screens.replay(r)
         if i > half then col, row = 1, i - half end
         local x = 84 + col * 430
         local y = 125 + (row - 1) * 22
-        if y < 640 then
+        if y < 604 then
             Widgets.tiny(moves[i], x, y, 400, Theme.text)
         end
     end
 
-    Widgets.small("Press P to save the PGN. Esc goes back.",
-        84, 632, 700, Theme.faint)
+    Widgets.small("White: " .. (st.byColour.w or 0) .. " moves, Black: "
+        .. (st.byColour.b or 0) .. " moves. Draws: " .. st.drafts,
+        84, 610, 500, Theme.dim)
+    Widgets.small("Press P to save the PGN. V shows this screen.",
+        84, 632, 500, Theme.faint)
+    add("viewpgn", nil, 760, 626, 150, 40, "VIEW PGN", true)
     add("back", nil, 24, 724, 120, 44, "BACK")
+end
+
+-- PGN viewer -------------------------------------------------------------
+local PGN_LINES_PER_PAGE = 20
+
+function Screens.pgn(r, page)
+    begin()
+    page = page or 1
+    local lines = Replay.pgnLines(r)
+    local total = #lines
+    local maxPage = math.max(1, math.ceil(total / PGN_LINES_PER_PAGE))
+    if page > maxPage then page = maxPage end
+    if page < 1 then page = 1 end
+    header("PGN", "The game as a PGN file. " .. total .. " lines.")
+    Widgets.panel({x = 60, y = 104, w = 880, h = 508})
+    local first = (page - 1) * PGN_LINES_PER_PAGE + 1
+    for i = first, math.min(total, first + PGN_LINES_PER_PAGE - 1) do
+        Widgets.tiny(lines[i], 84, 122 + (i - first) * 24, 840, Theme.text)
+    end
+    if total == 0 then
+        Widgets.small("No PGN text. Play a game first.", 84, 140, 700,
+            Theme.dim)
+    end
+    add("savepgn", nil, 56, 624, 170, 40, "SAVE PGN", true, "primary")
+    add("copypgn", nil, 246, 624, 170, 40, "COPY PGN")
+    add("pgnpage", page - 1, 480, 624, 100, 40, "<")
+    Widgets.small("Page " .. page .. " of " .. maxPage, 590, 636, 120,
+        Theme.dim, "center")
+    add("pgnpage", page + 1, 720, 624, 100, 40, ">")
+    add("back", nil, 24, 724, 120, 44, "BACK")
+    return maxPage
 end
 
 -- Stats -----------------------------------------------------------------

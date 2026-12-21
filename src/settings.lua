@@ -3,17 +3,29 @@
 local Settings = {}
 
 Settings.THEMES = {"Classic", "Forest", "Ocean", "Midnight", "Candy",
-    "Sand", "Moss", "Steel", "Plum", "Ember"}
+    "Sand", "Moss", "Steel", "Plum", "Ember", "Ice", "Coffee", "Lemon",
+    "Berry", "Night", "Clay"}
+
+-- Piece styles tint the piece pictures. index 1 is the plain art.
+Settings.STYLES = {"Classic", "Ivory", "Jade", "Rose", "Steel", "Gold"}
+
+-- Animation speed. Each one gives a time factor for moves and draws.
+Settings.SPEEDS = {"Slow", "Normal", "Fast", "Instant"}
+local SPEED_FACTOR = {2, 1, 0.5, 0}
 
 Settings.defaults = {
     volume = 0.7,
     music = 0.4,
     theme = 1,          -- index into Settings.THEMES
+    style = 1,          -- index into Settings.STYLES
+    speed = 2,          -- index into Settings.SPEEDS
     animations = true,
     showHints = true,
     showCoords = true,
     autoSave = true,
     fastBot = false,
+    soundOn = true,
+    clickSounds = true,
 }
 
 function Settings.new()
@@ -39,8 +51,19 @@ function Settings.set(s, key, value)
         if value < 1 or value > #Settings.THEMES then
             return false, "There is no theme " .. tostring(value) .. "."
         end
+    elseif key == "style" then
+        if not isNumber(value) then return false, "The style must be a number." end
+        if value < 1 or value > #Settings.STYLES then
+            return false, "There is no piece style " .. tostring(value) .. "."
+        end
+    elseif key == "speed" then
+        if not isNumber(value) then return false, "The speed must be a number." end
+        if value < 1 or value > #Settings.SPEEDS then
+            return false, "There is no speed " .. tostring(value) .. "."
+        end
     elseif key == "animations" or key == "showHints" or key == "showCoords"
-        or key == "autoSave" or key == "fastBot" then
+        or key == "autoSave" or key == "fastBot" or key == "soundOn"
+        or key == "clickSounds" then
         if type(value) ~= "boolean" then
             return false, "This setting must be true or false."
         end
@@ -61,6 +84,33 @@ function Settings.cycleTheme(s, step)
     local n = #Settings.THEMES
     s.theme = ((s.theme - 1 + step) % n) + 1
     return s.theme
+end
+
+function Settings.cycleStyle(s, step)
+    step = step or 1
+    local n = #Settings.STYLES
+    s.style = ((s.style - 1 + step) % n) + 1
+    return s.style
+end
+
+function Settings.styleName(s)
+    return Settings.STYLES[s.style] or Settings.STYLES[1]
+end
+
+function Settings.cycleSpeed(s, step)
+    step = step or 1
+    local n = #Settings.SPEEDS
+    s.speed = ((s.speed - 1 + step) % n) + 1
+    return s.speed
+end
+
+function Settings.speedName(s)
+    return Settings.SPEEDS[s.speed] or Settings.SPEEDS[2]
+end
+
+-- Time factor for moves and draws. Instant is zero.
+function Settings.speedFactor(s)
+    return SPEED_FACTOR[s.speed] or 1
 end
 
 function Settings.themeName(s)

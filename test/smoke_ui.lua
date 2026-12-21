@@ -85,12 +85,20 @@ ok("the profile draws", draw())
 click(80, 746)
 ok("back goes to the menu", draw())
 
--- Settings, change the volume and the theme.
+-- Settings: volumes, switches, speed, piece style and board theme.
 click(450, 735)
 ok("the settings draw", draw())
 click(700, 146)
-click(640, 518)
-click(760, 518)
+click(700, 180)
+click(700, 224)
+click(700, 268)
+click(700, 398)
+click(760, 532)
+click(640, 576)
+click(760, 620)
+click(640, 620)
+click(83, 398)
+click(83, 742)
 ok("the settings work", draw())
 click(80, 746)
 
@@ -101,9 +109,14 @@ click(660, 746)
 ok("the achievements turn a page", draw())
 click(80, 746)
 
--- Codex and its pages.
+-- Codex, its rooms and its pages.
 click(340, 735)
 ok("the codex draws", draw())
+click(324, 694)
+ok("the abilities room draws", draw())
+click(696, 694)
+ok("the tier 3 room draws", draw())
+click(200, 694)
 click(650, 746)
 ok("the codex turns a page", draw())
 click(80, 746)
@@ -111,7 +124,7 @@ click(80, 746)
 -- Tutorial pages.
 click(580, 735)
 ok("the tutorial draws", draw())
-for i = 1, 7 do click(600, 746) end
+for i = 1, 13 do click(600, 746) end
 ok("the tutorial turns every page", draw())
 click(80, 746)
 
@@ -182,6 +195,32 @@ ok("the profile file is written", files["profile.lua"] ~= nil)
 -- Escape returns to the menu, then quits from the menu.
 App.keypressed("escape")
 ok("escape returns to the menu", draw())
+
+-- Solve the first puzzle, open the replay and use the PGN tools.
+click(327, 352)
+draw()
+click(870, 123)
+draw()
+local a1, a8 = Chess.parseSquare("a1"), Chess.parseSquare("a8")
+local ax, ay = Board.centre(a1)
+local bx, by = Board.centre(a8)
+click(ax, ay)
+click(bx, by)
+ok("the puzzle is solved with one move", draw())
+App.keypressed("v")
+ok("the replay screen opens after a win", draw())
+click(830, 646)
+ok("the PGN screen draws", draw())
+click(140, 644)
+click(330, 644)
+click(770, 644)
+click(530, 644)
+ok("the PGN tools save and page", files["replay.pgn"] ~= nil
+    and files["replay.pgn"]:find("%[Result") ~= nil)
+App.keypressed("escape")
+ok("escape goes back from the PGN to the replay", draw())
+App.keypressed("escape")
+ok("escape returns from the replay to the menu", draw())
 App.keypressed("escape")
 ok("escape quits from the menu", quit == true)
 

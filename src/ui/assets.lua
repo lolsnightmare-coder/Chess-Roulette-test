@@ -45,15 +45,26 @@ function Assets.play(name, volume)
     sound:play()
 end
 
-function Assets.drawPiece(piece, x, y, size)
+-- Piece style tints, in the same order as Settings.STYLES.
+Assets.STYLE_TINTS = {
+    {1, 1, 1},
+    {1, 0.95, 0.82},
+    {0.80, 1, 0.88},
+    {1, 0.82, 0.88},
+    {0.80, 0.90, 1},
+    {1, 0.88, 0.60},
+}
+
+function Assets.drawPiece(piece, x, y, size, style)
     local colour = piece:sub(1, 1)
     local kind = piece:sub(2, 2)
     local image = Assets.pieces and Assets.pieces[colour]
     local quad = Assets.quads and Assets.quads[kind]
     if not image or not quad then return end
     local scale = size / CELL
-    -- Start from full white, or the last box colour tints the picture.
-    love.graphics.setColor(1, 1, 1, 1)
+    -- The style tint is the piece colour, so it also resets the last colour.
+    local tint = Assets.STYLE_TINTS[style or 1] or Assets.STYLE_TINTS[1]
+    love.graphics.setColor(tint[1], tint[2], tint[3], 1)
     love.graphics.draw(image, quad, x, y, 0, scale, scale)
 end
 

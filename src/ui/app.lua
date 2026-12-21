@@ -52,6 +52,8 @@ local state = {
     toasts = {},
     toastTime = 0,
     codexPage = 1,
+    codexRoom = 1,
+    pgnPage = 1,
     tutorialPage = 1,
     campaignPage = 1,
     achPage = 1,
@@ -121,8 +123,26 @@ end
 
 local function applyVolume()
     if Assets.setVolume then
-        Assets.setVolume(state.settings.volume)
+        local volume = state.settings.soundOn and state.settings.volume or 0
+        Assets.setVolume(volume)
     end
+end
+
+-- Play a sound when the matching switch is on. Click is a UI sound.
+local function playSound(name, isClick)
+    if not state.settings.soundOn then return end
+    if isClick and not state.settings.clickSounds then return end
+    Assets.play(name, state.settings.volume)
+end
+
+-- How long a slide, a draw animation or a bot wait takes now.
+local function animTime(base)
+    return base * Settings.speedFactor(state.settings)
+end
+
+local function botDelay()
+    local base = state.settings.fastBot and 0.2 or 0.8
+    return base * math.max(0.25, Settings.speedFactor(state.settings))
 end
 
 local function say(text)
@@ -179,7 +199,7 @@ local function startGame(mode, opts)
     state.cardStep = nil
     state.handAnim = 0
     state.slide = nil
-    state.botWait = state.settings.fastBot and 0.2 or 0.8
+    state.botWait = botDelay()
     state.finished = false
     state.stats = {moves = 0, cards = 0, usedCurse = false,
         cardTypes = {ability = 0, curse = 0}, cardTiers = {0, 0, 0}}
@@ -402,8 +422,8 @@ local function useCard(index, squares)
     if nextState then
         state.game = nextState
         state.cardStep = nil
-        state.botWait = state.settings.fastBot and 0.2 or 0.8
-        Assets.play("card", state.settings.volume)
+        state.botWait = botDelay()
+        playSound("card")
         recordCard(before, nextState)
         if nextState.lastMove then
             state.flash = {sq = nextState.lastMove.to, t = 0.24}
@@ -450,10 +470,10 @@ local function addCardSquare(sq)
     end
 end
 
-local loadGame, saveGame
+local loadGame, saveGame, saveReplayPgn, copyReplayPgn
 
 local function menuClick(hit)
-    Assets.play("click", state.settings.volume)
+    playSound("click", true)
     local kind = hit.kind
     if kind == "elo" then
         state.elo = hit.value
@@ -477,6 +497,7 @@ local function menuClick(hit)
         state.screen = "achievements"
     elseif kind == "codex" then
         state.codexPage = 1
+        state.codexRoom = 1
         state.screen = "codex"
     elseif kind == "settings" then
         state.screen = "settings"
@@ -504,16 +525,17 @@ local function menuClick(hit)
 end
 
 local function settingClick(hit)
-    Assets.play("click", state.settings.volume)
+    playSound("click", true)
     local s = state.settings
     if hit.kind == "theme" then
-        if hit.value == 0 then
-            local name = Settings.themeName(s)
-            state.codexPage = 1
-            say("Board theme: " .. name)
-        else
-            Settings.cycleTheme(s, hit.value)
-        end
+        Settings.cycleTheme(s, hit.value)
+        say("Board theme: " .. Settings.themeName(s))
+    elseif hit.kind == "style" then
+        Settings.cycleStyle(s, hit.value)
+        say("Piece style: " .. Settings.styleName(s))
+    elseif hit.kind == "speed" then
+        Settings.cycleSpeed(s, hit.value)
+        say("Animation speed: " .. Settings.speedName(s))
     elseif hit.kind == "setting" then
         local key = hit.value
         if key == "volume" or key == "music" then
@@ -549,9 +571,9 @@ local function playClick(x, y)
                     Profile.ownCard(state.profile, before.pending.cards[index])
                 end
                 state.game = nextState
-                Assets.play("shuffle", state.settings.volume)
-                state.botWait = state.settings.fastBot and 0.2 or 0.8
-                state.handAnim = state.settings.animations and 0.35 or 0
+                playSound("shuffle")
+                state.botWait = botDelay()
+                state.handAnim = state.settings.animations and animTime(0.35) or 0
                 finishIfOver()
             else
                 say(err)
@@ -565,7 +587,7 @@ local function playClick(x, y)
     local who = handColour()
     local cardIndex = Hand.hit(x, y, #m.hands[who])
     if cardIndex then
-        Assets.play("click", state.settings.volume)
+        playSound("click", true)
         startCard(cardIndex)
         return
     end
@@ -584,17 +606,17 @@ local function playClick(x, y)
             local captured = before.chess.board[sq] ~= nil
             recordMove(before, nextState)
             state.game = nextState
-            if state.settings.animations then
+            local slideTime = animTime(0.14)
+            if state.settings.animations and slideTime > 0 then
                 state.slide = {from = fromSq, to = sq,
                     piece = before.chess.board[fromSq],
-                    t = 0.14, duration = 0.14}
+                    t = slideTime, duration = slideTime}
             end
             state.selected = nil
             state.hintMark = nil
             state.flash = {sq = sq, t = 0.24}
-            state.botWait = state.settings.fastBot and 0.2 or 0.8
-            Assets.play(captured and "capture" or "move",
-                state.settings.volume)
+            state.botWait = botDelay()
+            playSound(captured and "capture" or "move")
             finishIfOver()
             return
         end
@@ -661,6 +683,9 @@ function App.mousepressed(x, y, button)
             elseif hit.kind == "codepage" then
                 state.codexPage = state.codexPage + hit.value
                 if state.codexPage < 1 then state.codexPage = 1 end
+            elseif hit.kind == "coderoom" then
+                state.codexRoom = hit.value
+                state.codexPage = 1
             end
         end
         return
@@ -745,7 +770,34 @@ function App.mousepressed(x, y, button)
         return
     end
 
-    -- Profile, achievements and replay have a back button only.
+    if screen == "replay" then
+        local hit = Screens.hit(x, y)
+        if hit then
+            if hit.kind == "back" then backToMenu()
+            elseif hit.kind == "viewpgn" then
+                state.pgnPage = 1
+                state.screen = "pgn"
+            end
+        end
+        return
+    end
+
+    if screen == "pgn" then
+        local hit = Screens.hit(x, y)
+        if hit then
+            if hit.kind == "back" then state.screen = "replay"
+            elseif hit.kind == "pgnpage" then
+                state.pgnPage = math.max(1, state.pgnPage + hit.value)
+            elseif hit.kind == "savepgn" then
+                saveReplayPgn()
+            elseif hit.kind == "copypgn" then
+                copyReplayPgn()
+            end
+        end
+        return
+    end
+
+    -- Profile, achievements and stats have a back button only.
     local hit = Screens.hit(x, y)
     if hit and hit.kind == "back" then backToMenu() end
 end
@@ -798,13 +850,34 @@ loadGame = function()
     say("Game loaded.")
 end
 
+local function writePgnFile(r, name)
+    local ok = pcall(function()
+        love.filesystem.write(name, Replay.toPgn(r))
+    end)
+    if ok then say("PGN saved as " .. name .. ".")
+    else say("Could not write the PGN.") end
+    return ok
+end
+
 local function writePgn()
     if not state.replay then return end
-    local ok = pcall(function()
-        love.filesystem.write("last_game.pgn", Replay.toPgn(state.replay))
-    end)
-    if ok then say("PGN saved as last_game.pgn.")
-    else say("Could not write the PGN.") end
+    writePgnFile(state.replay, "last_game.pgn")
+end
+
+saveReplayPgn = function()
+    if not state.replay then say("No replay to save.") return end
+    return writePgnFile(state.replay, "replay.pgn")
+end
+
+copyReplayPgn = function()
+    if not state.replay then say("No replay to copy.") return end
+    if not (love.system and love.system.setClipboardText) then
+        say("The clipboard is not available here.")
+        return
+    end
+    local ok = pcall(love.system.setClipboardText, Replay.toPgn(state.replay))
+    if ok then say("PGN copied to the clipboard.")
+    else say("Could not copy the PGN.") end
 end
 
 function App.keypressed(key)
@@ -818,6 +891,8 @@ function App.keypressed(key)
             state.game = nil
         elseif state.screen == "menu" then
             love.event.quit()
+        elseif state.screen == "pgn" then
+            state.screen = "replay"
         else
             backToMenu()
         end
@@ -854,7 +929,7 @@ local function botPick()
     state.game = nextState
     if kind == "card" then
         recordCard(before, nextState)
-        Assets.play("card", state.settings.volume)
+        playSound("card")
         if nextState.message then say(nextState.message) end
         finishIfOver()
         return
@@ -864,12 +939,12 @@ local function botPick()
         local captured = before.chess.board[last.to] ~= nil
         recordMove(before, nextState)
         state.flash = {sq = last.to, t = 0.24}
-        Assets.play(captured and "capture" or "move",
-            state.settings.volume)
-        if state.settings.animations then
+        playSound(captured and "capture" or "move")
+        local slideTime = animTime(0.14)
+        if state.settings.animations and slideTime > 0 then
             state.slide = {from = last.from, to = last.to,
                 piece = before.chess.board[last.from],
-                t = 0.14, duration = 0.14}
+                t = slideTime, duration = slideTime}
         end
     end
     finishIfOver()
@@ -911,7 +986,7 @@ function App.update(dt)
                     recordDraft(before, index)
                     state.game = nextState
                 end
-                state.botWait = state.settings.fastBot and 0.2 or 0.6
+                state.botWait = botDelay()
             end
         end
         return
@@ -921,7 +996,7 @@ function App.update(dt)
         state.botWait = state.botWait - dt
         if state.botWait <= 0 then
             botPick()
-            state.botWait = state.settings.fastBot and 0.2 or 0.6
+            state.botWait = botDelay()
         end
     end
 end
@@ -1084,7 +1159,7 @@ local function drawPlay()
     end
 
     Board.draw(m.chess, state.selected, marks, state.settings.theme,
-        state.settings.showCoords, state.slide)
+        state.settings.showCoords, state.slide, state.settings.style)
     if state.flash then
         local fx, fy = Board.centre(state.flash.sq)
         love.graphics.setColor(Theme.gold[1], Theme.gold[2], Theme.gold[3],
@@ -1132,7 +1207,7 @@ function App.draw()
         local maxPage = Screens.achievements(state.profile, state.achPage)
         if state.achPage > maxPage then state.achPage = maxPage end
     elseif screen == "codex" then
-        local maxPage = Screens.codex(state.codexPage)
+        local maxPage = Screens.codex(state.codexPage, state.codexRoom)
         if state.codexPage > maxPage then state.codexPage = maxPage end
     elseif screen == "campaign" then
         local maxPage = Screens.campaign(state.profile, state.campaignPage)
@@ -1155,6 +1230,9 @@ function App.draw()
         if state.replayPage > maxPage then state.replayPage = maxPage end
     elseif screen == "replay" then
         Screens.replay(state.replay)
+    elseif screen == "pgn" then
+        local maxPage = Screens.pgn(state.replay, state.pgnPage)
+        if state.pgnPage > maxPage then state.pgnPage = maxPage end
     elseif screen == "play" then
         drawPlay()
     end

@@ -52,7 +52,7 @@ local function squareXY(sq)
         Board.oy + (8 - rank) * Board.size
 end
 
-function Board.draw(chess, selected, marks, themeIndex, showCoords, slide)
+function Board.draw(chess, selected, marks, themeIndex, showCoords, slide, style)
     local w, h = love.graphics.getDimensions()
     Board.layout(w, h)
     marks = marks or {}
@@ -134,7 +134,7 @@ function Board.draw(chess, selected, marks, themeIndex, showCoords, slide)
         if piece and sq ~= moving then
             local x, y = squareXY(sq)
             Assets.drawPiece(piece, x - over, y - over,
-                Board.size + over * 2)
+                Board.size + over * 2, style)
         end
     end
 
@@ -148,7 +148,7 @@ function Board.draw(chess, selected, marks, themeIndex, showCoords, slide)
         Assets.drawPiece(slide.piece,
             x1 + (x2 - x1) * p - over,
             y1 + (y2 - y1) * p - over,
-            Board.size + over * 2)
+            Board.size + over * 2, style)
     end
 end
 

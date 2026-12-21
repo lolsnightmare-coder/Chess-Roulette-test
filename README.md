@@ -201,17 +201,23 @@ The profile screen shows all of it.
 
 ## 6. Other screens
 
-- SETTINGS: sound volume, music volume, card animation, move dots, board
-  letters, auto-save and fast bot moves. Ten board themes.
+- SETTINGS: sound volume, music volume, all sounds, button clicks, card
+  animation, move dots, board letters, auto-save, fast bot moves, animation
+  speed (Slow, Normal, Fast, Instant), six piece styles and sixteen board
+  themes.
 - ACHIEVEMENTS: all 65 goals with a tick when done.
-- CARD CODEX: every card, its tier and its text, seven pages.
-- HOW TO PLAY: eight short pages about the rules and the controls.
-- STATS: games by mode, cards by type and the recent game list.
+- CARD CODEX: every card, its tier and its text, seven pages. Five rooms:
+  All, Abilities, Curses, Free and Tier 3.
+- HOW TO PLAY: fourteen short pages about the rules and the controls.
+- STATS: games by mode, cards by type, card tiers, wins by colour, the
+  fastest win and the recent game list.
 - CARD COLLECTION: every card you have seen or picked in a draw.
-- REPLAYS: the last ten games, with a viewer and PGN export.
+- REPLAYS: the last ten games, with a viewer, move counts and PGN tools.
+  The PGN screen shows the PGN text and can save it or copy it.
 - DAILY and SEED RUN: a fixed seed gives the same draws.
 - GAUNTLET: beat all seven bot levels in one run.
-- LAST GAME: the replay after a game, with PGN export.
+- LAST GAME: the replay after a game, with move and capture counts and the
+  PGN screen. `Replay.fromPgn` reads a PGN text back into a replay.
 
 ---
 
@@ -227,19 +233,20 @@ assets/pieces/           the piece strip pictures
 assets/fonts/            the title font and its licence
 assets/sounds/           move, capture, click, card and shuffle sounds
 src/chess.lua            the chess rules and the board
-src/cards.lua            the 53 cards and their effects
+src/cards.lua            the base cards, target kinds and the draw
 src/match.lua            one match: hands, effects, draws, clock, save
 src/bot.lua              the bot: levels, evaluation, search, card use
 src/openings.lua         the opening book of 108 main lines
 src/profile.lua          rating, XP, titles, totals
-src/achievements.lua     the 24 goals
+src/achievements.lua     the 65 goals
 src/settings.lua         checked settings
-src/campaign.lua         the eight stages
+src/campaign.lua         the twenty-four stages
 src/puzzles.lua          the base puzzles and the pack loader
 src/puzzles/pack01..30   the generated puzzle packs (200 each)
-src/cards_more.lua      the 40 extra cards
+src/cards_more.lua       the second pack: 40 cards
+src/cards_pack3.lua      the third pack: 42 cards with new rules
 src/modes.lua            daily, seed and gauntlet mode rules
-src/replay.lua           move list and PGN writer
+src/replay.lua           move list, PGN writer, reader and stats
 src/hint.lua             one good move for the player
 src/ui/theme.lua         colours, board themes, fonts
 src/ui/widgets.lua       small drawing helpers
@@ -253,6 +260,7 @@ src/ui/app.lua           screen router, input, bot turns, results
 test/run_chess.lua       chess rules tests
 test/run_cards.lua       card, match and bot tests (121 tests)
 test/run_cards_more.lua  tests for the 40 extra cards (54 tests)
+test/run_cards_pack3.lua tests for the third pack and new rules (73 tests)
 test/train_bot.lua       self-play training for the bot weights
 test/train_selfplay.lua  5000-game self-play training and mistake audit
 test/run_core.lua        profile, settings, achievement, replay, campaign,
@@ -291,9 +299,10 @@ The game writes four files in the LÖVE save folder:
 | File | What is inside |
 | --- | --- |
 | `profile.lua` | rating, XP, totals, flags, puzzles, achievements |
-| `settings.lua` | volume, theme and the option switches |
+| `settings.lua` | volume, theme, piece style, speed and the option switches |
 | `savegame.lua` | a match in the middle of a game |
 | `last_game.pgn` | the last game as PGN |
+| `replay.pgn` | a replay saved from the PGN screen |
 
 All files are plain text. `profile.lua` and `settings.lua` are Lua tables, so
 a person can read and edit them.
@@ -306,8 +315,8 @@ a person can read and edit them.
 | --- | --- |
 | `run_chess.lua` | 32 chess rule tests |
 | `run_cards.lua` | 121 card, match, save, opening and bot tests |
-| `run_core.lua` | 67 profile, settings, achievement, replay, campaign, puzzle, new card and hint tests |
-| `smoke_ui.lua` | 24 screen and click tests with a fake LÖVE table |
+| `run_core.lua` | 107 profile, settings, achievement, replay, PGN, campaign, puzzle, card and hint tests |
+| `smoke_ui.lua` | 42 screen and click tests with a fake LÖVE table |
 
 The tests use plain Lua 5.1. They do not need LÖVE, a window or a sound card.
 

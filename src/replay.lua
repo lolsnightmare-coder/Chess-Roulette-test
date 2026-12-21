@@ -155,4 +155,140 @@ function Replay.toPgn(r)
     return table.concat(lines, "\n") .. "\n"
 end
 
+-- Counts for the replay viewer.
+function Replay.stats(r)
+    local st = {moves = 0, cards = 0, drafts = 0, captures = 0,
+        byColour = {w = 0, b = 0}}
+    for _, e in ipairs(r.entries) do
+        if e.kind == "move" then
+            st.moves = st.moves + 1
+            if e.colour == "w" or e.colour == "b" then
+                st.byColour[e.colour] = st.byColour[e.colour] + 1
+            end
+            if e.capture then st.captures = st.captures + 1 end
+        elseif e.kind == "card" then
+            st.cards = st.cards + 1
+        elseif e.kind == "draft" then
+            st.drafts = st.drafts + 1
+        end
+    end
+    return st
+end
+
+-- The PGN text as a list of lines, for the PGN screen.
+function Replay.pgnLines(r)
+    local out = {}
+    for line in (Replay.toPgn(r) .. "\n"):gmatch("(.-)\n") do
+        out[#out + 1] = line
+    end
+    return out
+end
+
+-- The SAN text of one legal move, in the same form that Replay.san writes.
+local function moveSan(move)
+    return Replay.san({
+        piece = Chess.typeOf(move.piece), from = move.from, to = move.to,
+        capture = move.capture, promo = move.promo,
+    })
+end
+
+local function parseHeaders(text)
+    local meta = {}
+    for key, value in text:gmatch('%[(%w+)%s+"([^"]*)"%]') do
+        if key == "Event" then meta.event = value
+        elseif key == "Date" then meta.date = value
+        elseif key == "Round" then meta.round = value
+        elseif key == "White" then meta.white = value
+        elseif key == "Black" then meta.black = value
+        elseif key == "Result" then meta.result = value
+        elseif key == "WhiteElo" then
+            meta.whiteElo = tonumber(value) or value
+        elseif key == "BlackElo" then
+            meta.blackElo = tonumber(value) or value
+        elseif key == "TimeControl" then meta.timeControl = value
+        elseif key == "Mode" then meta.mode = value
+        elseif key == "Variant" then meta.variant = value
+        elseif key == "Seed" then meta.seed = tonumber(value) or value
+        end
+    end
+    return meta
+end
+
+-- Read a PGN text back into a replay. Moves, cards and draws come back in
+-- order. Returns nil and a reason when the text has a move that is not legal.
+function Replay.fromPgn(text)
+    if type(text) ~= "string" then return nil, "There is no PGN text." end
+    local body = {}
+    for line in (text .. "\n"):gmatch("(.-)\n") do
+        if line:sub(1, 1) ~= "[" then body[#body + 1] = line end
+    end
+    body = table.concat(body, " ")
+
+    local tokens = {}
+    local i = 1
+    while i <= #body do
+        local ch = body:sub(i, i)
+        if ch:match("%s") then
+            i = i + 1
+        elseif ch == "{" then
+            local j = body:find("}", i, true) or (#body + 1)
+            tokens[#tokens + 1] = {comment = body:sub(i + 1, j - 1)}
+            i = j + 1
+        else
+            local j = i
+            while j <= #body and not body:sub(j, j):match("[%s{}]") do
+                j = j + 1
+            end
+            tokens[#tokens + 1] = {word = body:sub(i, j - 1)}
+            i = j
+        end
+    end
+
+    local meta = parseHeaders(text)
+    meta.result = meta.result or "*"
+    local r = Replay.new(meta)
+    local chess = Chess.new()
+    local moves = 0
+    local ply = 0
+    for _, token in ipairs(tokens) do
+        if token.comment then
+            local draw = token.comment:match("^%s*draw:%s*(.-)%s*$")
+            if draw then
+                Replay.addDraft(r, chess.turn, draw)
+            else
+                local name = token.comment:match("^%s*(.-)%s*$")
+                if name ~= "" then Replay.addCard(r, chess.turn, name) end
+            end
+        elseif token.word then
+            local word = token.word
+            if word == "1-0" or word == "0-1" or word == "1/2-1/2"
+                or word == "*" then
+                -- The result token ends the move list.
+            elseif word:match("^%d+%.*$") then
+                -- A move number.
+            else
+                local found = nil
+                for _, mv in ipairs(Chess.moves(chess)) do
+                    if moveSan(mv) == word then found = mv break end
+                end
+                if not found then
+                    return nil, "Bad move at ply " .. (ply + 1)
+                        .. ": " .. word
+                end
+                ply = ply + 1
+                Replay.addMove(r, {
+                    colour = chess.turn, fullmove = chess.fullmove,
+                    piece = Chess.typeOf(found.piece),
+                    from = found.from, to = found.to,
+                    capture = found.capture, promo = found.promo,
+                })
+                chess = Chess.applyMove(chess, found)
+                moves = moves + 1
+            end
+        end
+    end
+    if moves == 0 then return nil, "No moves found in the PGN." end
+    return r
+end
+
 return Replay

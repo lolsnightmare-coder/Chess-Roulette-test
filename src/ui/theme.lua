@@ -87,6 +87,36 @@ Theme.boards = {
         light = hex("ecd2b4"),
         dark = hex("93452f"),
     },
+    {
+        name = "Ice",
+        light = hex("dbe9f2"),
+        dark = hex("5c7c94"),
+    },
+    {
+        name = "Coffee",
+        light = hex("e6d8c3"),
+        dark = hex("6f4e37"),
+    },
+    {
+        name = "Lemon",
+        light = hex("f3e8b8"),
+        dark = hex("b39b3e"),
+    },
+    {
+        name = "Berry",
+        light = hex("e6d2e8"),
+        dark = hex("7a4f8a"),
+    },
+    {
+        name = "Night",
+        light = hex("5e6472"),
+        dark = hex("22252e"),
+    },
+    {
+        name = "Clay",
+        light = hex("e8cbb8"),
+        dark = hex("a35d3f"),
+    },
 }
 
 -- The old names point at the first palette.
