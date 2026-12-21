@@ -542,7 +542,7 @@ Screens.TUTORIAL_PAGES = {
     {
         title = "Puzzles and packs",
         lines = {
-            "The puzzle list has 6030 positions in 30 packs.",
+            "The puzzle list has 6830 positions in 34 packs.",
             "Each one is checked: one move takes the enemy king.",
             "The side to move can be White or Black.",
             "",

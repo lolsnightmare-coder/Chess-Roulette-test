@@ -166,7 +166,7 @@ Twenty-four stages, from 600 to 2800 Elo. Win a stage to open the next one.
 Cards start at stage 3. Each first win gives XP. The list has three pages.
 
 ### Puzzles
-6030 one-move puzzles: 30 hand-made ones and 30 packs of 200 checked
+6830 one-move puzzles: 30 hand-made ones and 34 packs of 200 checked
 positions (files `src/puzzles/packNN.lua`). The goal is to take the enemy
 king. The puzzles show a hint. A solved puzzle stays solved in your profile.
 The list pages seven puzzles at a time.
@@ -242,7 +242,7 @@ src/achievements.lua     the 65 goals
 src/settings.lua         checked settings
 src/campaign.lua         the twenty-four stages
 src/puzzles.lua          the base puzzles and the pack loader
-src/puzzles/pack01..30   the generated puzzle packs (200 each)
+src/puzzles/pack01..34   the generated puzzle packs (200 each)
 src/cards_more.lua       the second pack: 40 cards
 src/cards_pack3.lua      the third pack: 42 cards with new rules
 src/modes.lua            daily, seed and gauntlet mode rules
