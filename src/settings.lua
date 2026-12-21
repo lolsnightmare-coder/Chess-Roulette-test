@@ -2,7 +2,8 @@
 
 local Settings = {}
 
-Settings.THEMES = {"Classic", "Forest", "Ocean", "Midnight", "Candy"}
+Settings.THEMES = {"Classic", "Forest", "Ocean", "Midnight", "Candy",
+    "Sand", "Moss", "Steel", "Plum", "Ember"}
 
 Settings.defaults = {
     volume = 0.7,

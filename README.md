@@ -189,10 +189,15 @@ The profile screen shows all of it.
 ## 6. Other screens
 
 - SETTINGS: sound volume, music volume, card animation, move dots, board
-  letters, auto-save and fast bot moves. Five board themes.
+  letters, auto-save and fast bot moves. Ten board themes.
 - ACHIEVEMENTS: all 48 goals with a tick when done.
 - CARD CODEX: every card, its tier and its text, five pages.
-- HOW TO PLAY: four short pages about the rules and the controls.
+- HOW TO PLAY: eight short pages about the rules and the controls.
+- STATS: games by mode, cards by type and the recent game list.
+- CARD COLLECTION: every card you have seen or picked in a draw.
+- REPLAYS: the last ten games, with a viewer and PGN export.
+- DAILY and SEED RUN: a fixed seed gives the same draws.
+- GAUNTLET: beat all seven bot levels in one run.
 - LAST GAME: the replay after a game, with PGN export.
 
 ---

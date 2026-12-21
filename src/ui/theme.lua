@@ -62,6 +62,31 @@ Theme.boards = {
         light = hex("e8cfd2"),
         dark = hex("9b6470"),
     },
+    {
+        name = "Sand",
+        light = hex("efe0bd"),
+        dark = hex("b08a54"),
+    },
+    {
+        name = "Moss",
+        light = hex("c9d6b2"),
+        dark = hex("455f3c"),
+    },
+    {
+        name = "Steel",
+        light = hex("d3dde3"),
+        dark = hex("4a6070"),
+    },
+    {
+        name = "Plum",
+        light = hex("e0cfe2"),
+        dark = hex("6c4a78"),
+    },
+    {
+        name = "Ember",
+        light = hex("ecd2b4"),
+        dark = hex("93452f"),
+    },
 }
 
 -- The old names point at the first palette.

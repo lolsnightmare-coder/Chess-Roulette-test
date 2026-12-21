@@ -19,6 +19,7 @@ local Replay = require("src.replay")
 local Campaign = require("src.campaign")
 local Puzzles = require("src.puzzles")
 local Hint = require("src.hint")
+local Modes = require("src.modes")
 
 local App = {}
 
@@ -33,9 +34,16 @@ local state = {
     message = nil,
     messageTime = 0,
     botWait = 0,
-    playMode = "bot",    -- bot, campaign, puzzle
+    playMode = "bot",    -- bot, campaign, puzzle, daily, seed, gauntlet
     stageIndex = nil,
     puzzleId = nil,
+    seed = nil,
+    gauntletStep = 1,
+    flash = nil,         -- short square flash after a move
+    collectionPage = 1,
+    collectionOwned = false,
+    replayPage = 1,
+    sawPending = nil,    -- draw key already marked as seen
     settings = Settings.new(),
     profile = Profile.new(),
     replay = nil,
@@ -121,16 +129,35 @@ local function say(text)
     state.messageTime = 2.6
 end
 
+local function modeElo()
+    if state.playMode == "gauntlet" then
+        return Modes.gauntletElo(state.gauntletStep)
+    elseif state.playMode == "campaign" then
+        local stage = Campaign.stage(state.stageIndex)
+        return stage and stage.elo or state.elo
+    elseif state.playMode == "puzzle" then
+        return state.profile.rating
+    end
+    return state.elo
+end
+
 local function newReplay(mode, stage, puzzle)
     local blackName = "Bot " .. tostring(state.elo)
     if mode == "campaign" and stage then
         blackName = stage.name .. " (" .. stage.elo .. ")"
     elseif mode == "puzzle" and puzzle then
         blackName = "Puzzle: " .. puzzle.name
+    elseif mode == "gauntlet" then
+        blackName = "Gauntlet " .. state.gauntletStep .. " ("
+            .. Modes.gauntletElo(state.gauntletStep) .. ")"
+    elseif mode == "daily" then
+        blackName = "Bot " .. tostring(state.elo) .. " Daily"
     end
     return Replay.new({
         white = "You", black = blackName,
         result = "*", date = os.date("%Y.%m.%d"),
+        whiteElo = state.profile.rating, blackElo = modeElo(),
+        mode = mode, seed = state.seed,
     })
 end
 
@@ -139,18 +166,22 @@ local function startGame(mode, opts)
     state.playMode = mode
     state.stageIndex = opts.stageIndex
     state.puzzleId = opts.puzzleId
+    state.seed = opts.seed
+    state.gauntletStep = opts.gauntletStep or state.gauntletStep or 1
     local cards = opts.cards
     if cards == nil then
         cards = state.cardsOn and mode ~= "puzzle"
     end
-    state.game = Match.new({cards = cards, fen = opts.fen})
+    state.game = Match.new({cards = cards, fen = opts.fen,
+        seed = opts.seed})
     state.selected = nil
     state.cardStep = nil
     state.handAnim = 0
     state.slide = nil
     state.botWait = state.settings.fastBot and 0.2 or 0.8
     state.finished = false
-    state.stats = {moves = 0, cards = 0, usedCurse = false}
+    state.stats = {moves = 0, cards = 0, usedCurse = false,
+        cardTypes = {ability = 0, curse = 0}}
     state.playerColour = state.game.chess.turn
     local stage, puzzle
     if opts.stageIndex then stage = Campaign.stage(opts.stageIndex) end
@@ -191,11 +222,41 @@ local function startPuzzle(id)
     say("Take the enemy king in one move.")
 end
 
+local function startDaily()
+    local seed = Modes.dailySeed()
+    startGame("daily", {cards = state.cardsOn, seed = seed})
+    say("Daily game. Seed " .. seed .. ". Same draws for all.")
+end
+
+local function startSeed()
+    local seed = Modes.nextSeed(state.profile)
+    startGame("seed", {cards = state.cardsOn, seed = seed})
+    say("Seed run " .. seed .. ". Same seed, same draws.")
+end
+
+local function startGauntletGame()
+    local elo = Modes.gauntletElo(state.gauntletStep)
+    startGame("gauntlet", {cards = state.cardsOn,
+        gauntletStep = state.gauntletStep})
+    say("Gauntlet step " .. state.gauntletStep .. ": beat " .. elo .. ".")
+end
+
+local function startGauntlet()
+    if state.gauntletStep > #Modes.GAUNTLET then state.gauntletStep = 1 end
+    startGauntletGame()
+end
+
 local function restart()
     if state.playMode == "campaign" then
         startCampaign(state.stageIndex)
     elseif state.playMode == "puzzle" then
         startPuzzle(state.puzzleId)
+    elseif state.playMode == "daily" then
+        startDaily()
+    elseif state.playMode == "seed" then
+        startSeed()
+    elseif state.playMode == "gauntlet" then
+        startGauntletGame()
     else
         startBot()
     end
@@ -237,6 +298,11 @@ local function recordCard(before, after)
     Replay.addCard(state.replay, after.lastCardBy,
         card and card.name or after.lastCard)
     state.stats.cards = state.stats.cards + 1
+    if card then
+        local kind = card.type == Cards.CURSE and "curse" or "ability"
+        state.stats.cardTypes[kind] = state.stats.cardTypes[kind] + 1
+        Profile.seeCard(state.profile, card.id)
+    end
     if card and card.type == Cards.CURSE then
         state.stats.usedCurse = true
     end
@@ -262,19 +328,15 @@ local function finishIfOver()
     state.replay.meta.result = replayResult
 
     local won = result == state.playerColour
-    local botElo = state.elo
-    if state.playMode == "campaign" then
-        local stage = Campaign.stage(state.stageIndex)
-        botElo = stage and stage.elo or state.elo
-    elseif state.playMode == "puzzle" then
-        botElo = state.profile.rating
-    end
+    local botElo = modeElo()
     local _, summary = Profile.finishGame(state.profile, {
         result = result, colour = state.playerColour,
         botElo = botElo,
         moves = state.stats.moves, cardsUsed = state.stats.cards,
-        usedCurse = state.stats.usedCurse,
+        usedCurse = state.stats.usedCurse, mode = state.playMode,
+        cardTypes = state.stats.cardTypes, date = os.date("%Y.%m.%d"),
     })
+    Profile.addReplay(state.profile, state.replay)
     if summary.delta ~= 0 then
         toast("Rating " .. (summary.delta > 0 and "+" or "")
             .. summary.delta .. "  ->  " .. summary.rating)
@@ -293,6 +355,20 @@ local function finishIfOver()
             Puzzles.markSolved(state.profile, state.puzzleId)
             Profile.addXp(state.profile, 20)
             toast("Puzzle solved! +20 XP")
+        end
+    end
+
+    if state.playMode == "daily" then
+        local first = Modes.finishDaily(state.profile, state.seed, won, result)
+        if first then toast("Daily " .. tostring(state.seed) .. " saved.") end
+    elseif state.playMode == "gauntlet" then
+        local step, best = Modes.finishGauntlet(state.profile,
+            state.gauntletStep, won)
+        state.gauntletStep = step
+        if won then
+            toast("Gauntlet cleared! Next step " .. step .. ". Best " .. best)
+        else
+            toast("Gauntlet run over. Best " .. best .. ". Press R.")
         end
     end
 
@@ -322,6 +398,9 @@ local function useCard(index, squares)
         state.botWait = state.settings.fastBot and 0.2 or 0.8
         Assets.play("card", state.settings.volume)
         recordCard(before, nextState)
+        if nextState.lastMove then
+            state.flash = {sq = nextState.lastMove.to, t = 0.24}
+        end
         if nextState.message then say(nextState.message) end
         finishIfOver()
     else
@@ -398,6 +477,21 @@ local function menuClick(hit)
         state.screen = "tutorial"
     elseif kind == "load" then
         loadGame()
+    elseif kind == "stats" then
+        state.screen = "stats"
+    elseif kind == "collection" then
+        state.collectionPage = 1
+        state.collectionOwned = false
+        state.screen = "collection"
+    elseif kind == "replays" then
+        state.replayPage = 1
+        state.screen = "replays"
+    elseif kind == "daily" then
+        startDaily()
+    elseif kind == "gauntlet" then
+        startGauntlet()
+    elseif kind == "seed" then
+        startSeed()
     end
 end
 
@@ -443,6 +537,9 @@ local function playClick(x, y)
             local nextState, err = Match.pickDraft(before, index)
             if nextState then
                 recordDraft(before, index)
+                if before.pending.colour == state.playerColour then
+                    Profile.ownCard(state.profile, before.pending.cards[index])
+                end
                 state.game = nextState
                 Assets.play("shuffle", state.settings.volume)
                 state.botWait = state.settings.fastBot and 0.2 or 0.8
@@ -455,8 +552,7 @@ local function playClick(x, y)
         return
     end
 
-    if (state.playMode == "bot" or state.playMode == "campaign")
-        and m.chess.turn ~= "w" then return end
+    if state.playMode ~= "puzzle" and m.chess.turn ~= "w" then return end
 
     local who = handColour()
     local cardIndex = Hand.hit(x, y, #m.hands[who])
@@ -487,6 +583,7 @@ local function playClick(x, y)
             end
             state.selected = nil
             state.hintMark = nil
+            state.flash = {sq = sq, t = 0.24}
             state.botWait = state.settings.fastBot and 0.2 or 0.8
             Assets.play(captured and "capture" or "move",
                 state.settings.volume)
@@ -604,6 +701,39 @@ function App.mousepressed(x, y, button)
         return
     end
 
+    if screen == "collection" then
+        local hit = Screens.hit(x, y)
+        if hit then
+            if hit.kind == "back" then backToMenu()
+            elseif hit.kind == "colpage" then
+                state.collectionPage = math.max(1,
+                    state.collectionPage + hit.value)
+            elseif hit.kind == "colfilter" then
+                state.collectionOwned = not state.collectionOwned
+                state.collectionPage = 1
+            end
+        end
+        return
+    end
+
+    if screen == "replays" then
+        local hit = Screens.hit(x, y)
+        if hit then
+            if hit.kind == "back" then backToMenu()
+            elseif hit.kind == "repage" then
+                state.replayPage = math.max(1, state.replayPage + hit.value)
+            elseif hit.kind == "viewreplay" then
+                local saved = state.profile.replays
+                    and state.profile.replays[hit.value]
+                if saved then
+                    state.replay = saved
+                    state.screen = "replay"
+                end
+            end
+        end
+        return
+    end
+
     -- Profile, achievements and replay have a back button only.
     local hit = Screens.hit(x, y)
     if hit and hit.kind == "back" then backToMenu() end
@@ -612,6 +742,8 @@ end
 function App.wheelmoved(dx, dy)
     if state.screen == "codex" then
         state.codexPage = math.max(1, state.codexPage - dy)
+    elseif state.screen == "collection" then
+        state.collectionPage = math.max(1, state.collectionPage - dy)
     end
 end
 
@@ -647,7 +779,8 @@ loadGame = function()
     state.selected = nil
     state.cardStep = nil
     state.finished = false
-    state.stats = {moves = 0, cards = 0, usedCurse = false}
+    state.stats = {moves = 0, cards = 0, usedCurse = false,
+        cardTypes = {ability = 0, curse = 0}}
     state.playerColour = "w"
     state.replay = newReplay(state.playMode, nil, nil)
     state.screen = "play"
@@ -705,7 +838,7 @@ end
 local function botPick()
     local before = state.game
     if before.chess.turn ~= "b" or before.pending then return end
-    local nextState, kind = Bot.act(before, "b", state.elo)
+    local nextState, kind = Bot.act(before, "b", modeElo())
     if not nextState then return end
     state.game = nextState
     if kind == "card" then
@@ -719,6 +852,7 @@ local function botPick()
     if last then
         local captured = before.chess.board[last.to] ~= nil
         recordMove(before, nextState)
+        state.flash = {sq = last.to, t = 0.24}
         Assets.play(captured and "capture" or "move",
             state.settings.volume)
         if state.settings.animations then
@@ -737,6 +871,10 @@ function App.update(dt)
         if state.slide.t <= 0 then state.slide = nil end
     end
     if state.handAnim > 0 then state.handAnim = state.handAnim - dt end
+    if state.flash then
+        state.flash.t = state.flash.t - dt
+        if state.flash.t <= 0 then state.flash = nil end
+    end
     if state.messageTime > 0 then
         state.messageTime = state.messageTime - dt
         if state.messageTime <= 0 then state.message = nil end
@@ -751,12 +889,11 @@ function App.update(dt)
     if Chess.result(m.chess) then return end
 
     if m.pending then
-        if (state.playMode == "bot" or state.playMode == "campaign")
-            and m.pending.colour == "b" then
+        if state.playMode ~= "puzzle" and m.pending.colour == "b" then
             state.botWait = state.botWait - dt
             if state.botWait <= 0 then
                 local before = m
-                local index = Bot.chooseDraft(before, state.elo)
+                local index = Bot.chooseDraft(before, modeElo())
                     or math.random(#m.pending.cards)
                 local nextState = Match.pickDraft(before, index)
                 if nextState then
@@ -769,8 +906,7 @@ function App.update(dt)
         return
     end
 
-    if (state.playMode == "bot" or state.playMode == "campaign")
-        and m.chess.turn == "b" then
+    if state.playMode ~= "puzzle" and m.chess.turn == "b" then
         state.botWait = state.botWait - dt
         if state.botWait <= 0 then
             botPick()
@@ -859,6 +995,13 @@ local function modeName()
     elseif state.playMode == "puzzle" then
         local puzzle = Puzzles.byId[state.puzzleId]
         return "Puzzle: " .. (puzzle and puzzle.name or "?")
+    elseif state.playMode == "daily" then
+        return "Daily " .. tostring(state.seed) .. ". Bot " .. state.elo
+    elseif state.playMode == "seed" then
+        return "Seed " .. tostring(state.seed) .. ". Bot " .. state.elo
+    elseif state.playMode == "gauntlet" then
+        return "Gauntlet step " .. state.gauntletStep .. ". Bot "
+            .. modeElo()
     end
     return "Bot " .. state.elo .. " Elo"
 end
@@ -931,12 +1074,24 @@ local function drawPlay()
 
     Board.draw(m.chess, state.selected, marks, state.settings.theme,
         state.settings.showCoords, state.slide)
+    if state.flash then
+        local fx, fy = Board.centre(state.flash.sq)
+        love.graphics.setColor(Theme.gold[1], Theme.gold[2], Theme.gold[3],
+            0.5 * state.flash.t / 0.24)
+        love.graphics.circle("fill", fx, fy, Board.size * 0.45)
+    end
     Hand.draw(m, state.cardStep and state.cardStep.index, handColour(),
         state.settings.animations and state.handAnim or 0)
     Hand.drawOpen(m, handColour())
     drawMatchInfo(m, side)
 
     if m.pending then
+        -- Cards shown to the player count for the card collection.
+        if m.pending.colour == handColour() then
+            for _, id in ipairs(m.pending.cards) do
+                Profile.seeCard(state.profile, id)
+            end
+        end
         Hand.drawDraft(m.pending)
     end
 
@@ -975,6 +1130,17 @@ function App.draw()
         Screens.puzzles(state.profile)
     elseif screen == "tutorial" then
         Screens.tutorial(state.tutorialPage)
+    elseif screen == "stats" then
+        Screens.stats(state.profile)
+    elseif screen == "collection" then
+        local maxPage = Screens.collection(state.profile,
+            state.collectionPage, state.collectionOwned)
+        if state.collectionPage > maxPage then
+            state.collectionPage = maxPage
+        end
+    elseif screen == "replays" then
+        local maxPage = Screens.replays(state.profile, state.replayPage)
+        if state.replayPage > maxPage then state.replayPage = maxPage end
     elseif screen == "replay" then
         Screens.replay(state.replay)
     elseif screen == "play" then

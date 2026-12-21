@@ -41,7 +41,18 @@ function Profile.new()
         history = {},      -- last 50 games, newest last
         cardsSeen = {},    -- card id -> true when it was shown in a draw
         cardsOwned = {},   -- card id -> true when it was picked in a draw
+        replays = {},      -- last saved games for the replay browser
+        daily = {},        -- last daily game: date, result, won
+        gauntlet = {best = 0},
+        seedRuns = 0,
     }
+end
+
+-- Keep a finished replay for the replay browser.
+function Profile.addReplay(p, replay)
+    p.replays = p.replays or {}
+    p.replays[#p.replays + 1] = replay
+    while #p.replays > 10 do table.remove(p.replays, 1) end
 end
 
 -- Record a card that was shown to the player in a draw.
@@ -229,7 +240,8 @@ function Profile.toData(p)
         flags = p.flags, puzzles = p.puzzles, achievements = p.achievements,
         cardsByType = p.cardsByType, gamesByMode = p.gamesByMode,
         history = p.history, cardsSeen = p.cardsSeen,
-        cardsOwned = p.cardsOwned,
+        cardsOwned = p.cardsOwned, replays = p.replays,
+        daily = p.daily, gauntlet = p.gauntlet, seedRuns = p.seedRuns,
     }
 end
 
@@ -243,9 +255,10 @@ function Profile.fromData(data)
     end
     for _, key in ipairs({"flags", "puzzles", "achievements",
         "cardsByType", "gamesByMode", "history", "cardsSeen",
-        "cardsOwned"}) do
+        "cardsOwned", "replays", "daily", "gauntlet"}) do
         if type(data[key]) == "table" then p[key] = data[key] end
     end
+    if type(data.seedRuns) == "number" then p.seedRuns = data.seedRuns end
     p.cardsByType.ability = p.cardsByType.ability or 0
     p.cardsByType.curse = p.cardsByType.curse or 0
     while #p.history > 50 do table.remove(p.history, 1) end

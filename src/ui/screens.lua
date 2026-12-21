@@ -397,6 +397,54 @@ Screens.TUTORIAL_PAGES = {
             "P writes the PGN of the last game.",
         },
     },
+    {
+        title = "Abilities",
+        lines = {
+            "An ability helps you. A green card is an ability.",
+            "",
+            "A card costs your turn, unless it says free.",
+            "A free card lets you move in the same turn.",
+            "",
+            "Some cards need a square or two. The board",
+            "marks every square that fits the card.",
+        },
+    },
+    {
+        title = "Curses",
+        lines = {
+            "A curse hurts you. A red card is a curse.",
+            "",
+            "You may still pick one if the other cards",
+            "are worse. The bot never picks a curse when",
+            "a good ability is in the same draw.",
+            "",
+            "Hand curses only last for the listed moves.",
+        },
+    },
+    {
+        title = "Modes",
+        lines = {
+            "Bot game: pick a level from 600 to 2800.",
+            "Campaign: sixteen stages, each one harder.",
+            "Puzzles: take the king in one move.",
+            "Daily: the same seed for every player today.",
+            "Gauntlet: beat every bot level in one run.",
+            "",
+            "A loss in the gauntlet sends you back to stage one.",
+        },
+    },
+    {
+        title = "More rooms",
+        lines = {
+            "STATS shows your card use and game history.",
+            "CARD COLLECTION shows every card you have",
+            "seen in a draw or picked for your hand.",
+            "REPLAYS keeps your last ten games.",
+            "",
+            "The codex has every card, with its tier",
+            "and its full text.",
+        },
+    },
 }
 
 function Screens.tutorial(page)
@@ -475,6 +523,167 @@ function Screens.replay(r)
     Widgets.small("Press P to save the PGN. Esc goes back.",
         84, 632, 700, Theme.faint)
     add("back", nil, 24, 724, 120, 44, "BACK")
+end
+
+-- Stats -----------------------------------------------------------------
+function Screens.stats(p)
+    begin()
+    local w = love.graphics.getWidth()
+    header("STATS", "Your play record from every game mode.")
+
+    Widgets.panel({x = 60, y = 104, w = 420, h = 250})
+    Widgets.small("CARDS BY TYPE", 84, 122)
+    local byType = p.cardsByType or {}
+    Widgets.label("Abilities: " .. (byType.ability or 0), 84, 152,
+        360, "left", Theme.mid, Theme.ability)
+    Widgets.label("Curses: " .. (byType.curse or 0), 84, 192,
+        360, "left", Theme.mid, Theme.curse)
+    Widgets.small("Cards used: " .. p.cardsUsed, 84, 242, 360)
+    Widgets.small("Moves played: " .. p.movesPlayed, 84, 268, 360)
+    Widgets.small("Kings taken: " .. p.kingsTaken, 84, 294, 360)
+
+    Widgets.panel({x = 500, y = 104, w = 440, h = 250})
+    Widgets.small("GAMES BY MODE", 524, 122)
+    local order = {"bot", "campaign", "puzzle", "daily", "seed", "gauntlet"}
+    local y = 152
+    for _, mode in ipairs(order) do
+        local n = (p.gamesByMode and p.gamesByMode[mode]) or 0
+        Widgets.small(string.upper(mode:sub(1, 1)) .. mode:sub(2)
+            .. ": " .. n, 524, y, 200)
+        y = y + 26
+    end
+    local best = (p.gauntlet and p.gauntlet.best) or 0
+    Widgets.small("Gauntlet best: " .. best .. " wins in a row",
+        700, 282, 230, Theme.gold)
+
+    Widgets.panel({x = 60, y = 368, w = 880, h = 336})
+    Widgets.small("RECENT GAMES", 84, 386)
+    local history = p.history or {}
+    if #history == 0 then
+        Widgets.small("No games yet. Play one and come back.",
+            84, 420, 700, Theme.dim)
+    end
+    local first = math.max(1, #history - 9)
+    local row = 0
+    for i = #history, first, -1 do
+        local h = history[i]
+        local word = "Loss"
+        if h.result == "draw" then word = "Draw"
+        elseif h.result == h.colour then word = "Win" end
+        local line = string.format("%s  %s  vs %s  %d moves  %d cards",
+            tostring(h.date or "--"), word, tostring(h.elo or "-"),
+            h.moves or 0, h.cards or 0)
+        Widgets.tiny(line, 84, 416 + row * 26, 820, Theme.text)
+        row = row + 1
+    end
+
+    backButton()
+end
+
+-- Card collection --------------------------------------------------------
+local COLLECTION_PER_PAGE = 21
+
+function Screens.collection(p, page, ownedOnly)
+    begin()
+    page = page or 1
+    local list = {}
+    for _, card in ipairs(Cards.all) do
+        if not ownedOnly or (p.cardsOwned and p.cardsOwned[card.id]) then
+            list[#list + 1] = card
+        end
+    end
+    local total = #list
+    local maxPage = math.max(1, math.ceil(total / COLLECTION_PER_PAGE))
+    if page > maxPage then page = maxPage end
+    if page < 1 then page = 1 end
+
+    local seen = 0
+    for _, card in ipairs(Cards.all) do
+        if Profile.collected(p, card.id) then seen = seen + 1 end
+    end
+    local owned = 0
+    for _ in pairs(p.cardsOwned or {}) do owned = owned + 1 end
+    header("CARD COLLECTION", seen .. " of " .. #Cards.all
+        .. " seen. " .. owned .. " picked for your hand.")
+
+    if total == 0 then
+        Widgets.small("No cards here yet. Pick a card in a draw.",
+            84, 140, 700, Theme.dim)
+    end
+    local first = (page - 1) * COLLECTION_PER_PAGE + 1
+    local last = math.min(total, first + COLLECTION_PER_PAGE - 1)
+    local idx = 0
+    for i = first, last do
+        local card = list[i]
+        local col = idx % 3
+        local row = math.floor(idx / 3)
+        local x = 30 + col * 318
+        local y = 108 + row * 78
+        idx = idx + 1
+        local got = Profile.collected(p, card.id)
+        local has = p.cardsOwned and p.cardsOwned[card.id]
+        love.graphics.setColor(Theme.panel)
+        love.graphics.rectangle("fill", x, y, 306, 70, 8)
+        love.graphics.setColor(got and Theme.cardColour(card) or Theme.faint)
+        love.graphics.rectangle("fill", x, y, 6, 70, 3)
+        Widgets.small(got and card.name or "???", x + 14, y + 5, 190,
+            got and Theme.text or Theme.faint)
+        Widgets.tiny(has and "owned" or (got and "seen" or "new"),
+            x + 200, y + 7, 96, has and Theme.gold or Theme.faint, "right")
+        Widgets.tiny(got and card.desc or "Pick this card to learn it.",
+            x + 14, y + 25, 286, got and Theme.dim or Theme.faint)
+    end
+
+    add("colpage", page - 1, 300, 724, 110, 44, "<", false)
+    Widgets.small("Page " .. page .. " of " .. maxPage, 420, 736, 150,
+        Theme.dim, "center")
+    add("colfilter", not ownedOnly, 580, 724, 150, 44,
+        ownedOnly and "OWNED" or "ALL", ownedOnly)
+    add("back", nil, 24, 724, 120, 44, "BACK")
+    return maxPage
+end
+
+-- Replay browser ---------------------------------------------------------
+local REPLAYS_PER_PAGE = 6
+
+function Screens.replays(p, page)
+    begin()
+    page = page or 1
+    local list = p.replays or {}
+    local total = #list
+    local maxPage = math.max(1, math.ceil(total / REPLAYS_PER_PAGE))
+    if page > maxPage then page = maxPage end
+    if page < 1 then page = 1 end
+    header("REPLAYS", total .. " saved games. The list keeps the last ten.")
+
+    if total == 0 then
+        Widgets.small("No saved games yet. Finish a game to fill this list.",
+            84, 140, 700, Theme.dim)
+    end
+    -- Newest game first.
+    for slot = 1, REPLAYS_PER_PAGE do
+        local index = total - (page - 1) * REPLAYS_PER_PAGE - slot + 1
+        local r = list[index]
+        if r then
+            local y = 108 + (slot - 1) * 84
+            love.graphics.setColor(Theme.panel)
+            love.graphics.rectangle("fill", 60, y, 880, 70, 8)
+            Widgets.small(Replay.summary(r), 84, y + 8, 500, Theme.text)
+            local meta = r.meta or {}
+            Widgets.tiny("Result " .. Replay.resultString(r) .. " - "
+                .. (meta.date or "--"), 84, y + 32, 400, Theme.dim)
+            Widgets.tiny(Replay.countMoves(r) .. " moves, "
+                .. Replay.countCards(r) .. " cards", 84, y + 48, 400,
+                Theme.faint)
+            add("viewreplay", index, 820, y + 14, 100, 42, "VIEW", true)
+        end
+    end
+    add("repage", page - 1, 340, 724, 120, 44, "<", false)
+    Widgets.small("Page " .. page .. " of " .. maxPage, 480, 736, 100,
+        Theme.dim, "center")
+    add("repage", page + 1, 600, 724, 120, 44, ">", false)
+    add("back", nil, 24, 724, 120, 44, "BACK")
+    return maxPage
 end
 
 return Screens

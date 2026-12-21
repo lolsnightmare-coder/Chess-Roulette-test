@@ -91,15 +91,33 @@ function Replay.resultString(r)
     return r.meta.result or "*"
 end
 
--- Build the PGN text. Cards become short comments.
+-- Short summary line for the replay browser.
+function Replay.summary(r)
+    local meta = r.meta or {}
+    return (meta.white or "White") .. " vs " .. (meta.black or "Black")
+end
+
+-- Build the PGN text. Cards become short comments. The headers carry the
+-- mode, the bot ratings and the card clock, so a reader knows the rules.
 function Replay.toPgn(r)
+    local meta = r.meta or {}
     local lines = {}
-    lines[#lines + 1] = '[Event "' .. (r.meta.event or "Chess Roulette") .. '"]'
+    lines[#lines + 1] = '[Event "' .. (meta.event or "Chess Roulette") .. '"]'
     lines[#lines + 1] = '[Site "Cupid"]'
-    lines[#lines + 1] = '[Date "' .. (r.meta.date or "????.??.??") .. '"]'
-    lines[#lines + 1] = '[White "' .. (r.meta.white or "White") .. '"]'
-    lines[#lines + 1] = '[Black "' .. (r.meta.black or "Black") .. '"]'
+    lines[#lines + 1] = '[Date "' .. (meta.date or "????.??.??") .. '"]'
+    lines[#lines + 1] = '[Round "' .. (meta.round or "1") .. '"]'
+    lines[#lines + 1] = '[White "' .. (meta.white or "White") .. '"]'
+    lines[#lines + 1] = '[Black "' .. (meta.black or "Black") .. '"]'
     lines[#lines + 1] = '[Result "' .. Replay.resultString(r) .. '"]'
+    lines[#lines + 1] = '[WhiteElo "' .. tostring(meta.whiteElo or "-") .. '"]'
+    lines[#lines + 1] = '[BlackElo "' .. tostring(meta.blackElo or "-") .. '"]'
+    lines[#lines + 1] = '[TimeControl "' .. (meta.timeControl or "-") .. '"]'
+    lines[#lines + 1] = '[Mode "' .. (meta.mode or "bot") .. '"]'
+    lines[#lines + 1] = '[Variant "' .. (meta.variant or "Chess Roulette") .. '"]'
+    if meta.seed then
+        lines[#lines + 1] = '[Seed "' .. tostring(meta.seed) .. '"]'
+    end
+    lines[#lines + 1] = '[PlyCount "' .. Replay.countMoves(r) .. '"]'
     lines[#lines + 1] = ""
 
     local body = {}

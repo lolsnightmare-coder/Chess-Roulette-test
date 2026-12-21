@@ -80,13 +80,13 @@ App.load()
 ok("the menu draws", draw())
 
 -- Profile screen and back.
-click(138, 735)
+click(110, 735)
 ok("the profile draws", draw())
 click(80, 746)
 ok("back goes to the menu", draw())
 
 -- Settings, change the volume and the theme.
-click(570, 735)
+click(450, 735)
 ok("the settings draw", draw())
 click(700, 146)
 click(640, 518)
@@ -94,24 +94,52 @@ click(760, 518)
 ok("the settings work", draw())
 click(80, 746)
 
--- Achievements.
-click(282, 735)
+-- Achievements and its pages.
+click(220, 735)
 ok("the achievements draw", draw())
+click(660, 746)
+ok("the achievements turn a page", draw())
 click(80, 746)
 
 -- Codex and its pages.
-click(426, 735)
+click(340, 735)
 ok("the codex draws", draw())
 click(650, 746)
 ok("the codex turns a page", draw())
 click(80, 746)
 
 -- Tutorial pages.
-click(714, 735)
+click(580, 735)
 ok("the tutorial draws", draw())
-click(610, 746)
-ok("the tutorial turns a page", draw())
+for i = 1, 7 do click(600, 746) end
+ok("the tutorial turns every page", draw())
 click(80, 746)
+
+-- Stats, collection and replays screens.
+click(130, 681)
+ok("the stats screen draws", draw())
+click(80, 746)
+click(290, 681)
+ok("the card collection draws", draw())
+click(650, 746)
+ok("the collection filter works", draw())
+click(350, 746)
+ok("the collection turns a page", draw())
+click(80, 746)
+click(450, 681)
+ok("the replay browser draws", draw())
+click(80, 746)
+
+-- Daily, seed and gauntlet mode screens start.
+click(150, 400)
+ok("the daily game starts", draw())
+App.keypressed("escape")
+click(320, 400)
+ok("the gauntlet game starts", draw())
+App.keypressed("escape")
+click(600, 681)
+ok("the seed run starts", draw())
+App.keypressed("escape")
 
 -- Puzzles list and a puzzle game.
 click(327, 352)

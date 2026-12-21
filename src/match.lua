@@ -81,12 +81,24 @@ function Match.new(opts)
         nextDraw = Match.FIRST_DRAW_MOVE,
         cardsOn = opts.cards ~= false,
         message = nil,
+        -- A seeded match uses its own small random numbers, so two matches
+        -- with the same seed offer the same cards.
+        seed = opts.seed,
+        randState = opts.seed and (math.floor(opts.seed) % 65537) or nil,
     }
     if m.cardsOn then
         m.queue = {"w", "b"}       -- free first draw for both players
         m = Match.nextDraft(m)
     end
     return m
+end
+
+-- One random number from 1 to n. Seeded matches use a small count-up
+-- generator; normal matches use the global random.
+function Match.rand(m, n)
+    if not m.randState then return math.random(n) end
+    m.randState = (m.randState * 75 + 74) % 65537
+    return (m.randState % n) + 1
 end
 
 -- Open the next draw in the queue. A full hand gets no draw.
@@ -96,9 +108,13 @@ function Match.nextDraft(m)
     while #m.queue > 0 do
         local colour = table.remove(m.queue, 1)
         if #m.hands[colour] < Match.handCap(m, colour) then
+            local rand = nil
+            if m.randState then
+                rand = function(n) return Match.rand(m, n) end
+            end
             m.pending = {
                 colour = colour,
-                cards = Cards.offer(Cards.tierAtMove(m.chess.fullmove)),
+                cards = Cards.offer(Cards.tierAtMove(m.chess.fullmove), rand),
             }
             return m
         end
@@ -410,6 +426,8 @@ function Match.toData(m)
         cardsOn = m.cardsOn,
         pendingColour = m.pending and m.pending.colour or nil,
         pendingCards = m.pending and m.pending.cards or nil,
+        seed = m.seed,
+        randState = m.randState,
     }
 end
 
@@ -444,6 +462,8 @@ function Match.fromData(data)
     if data.pendingColour and data.pendingCards then
         m.pending = {colour = data.pendingColour, cards = data.pendingCards}
     end
+    m.seed = data.seed
+    m.randState = data.randState
     m.prior = {}
     m.history = {}
     return m
