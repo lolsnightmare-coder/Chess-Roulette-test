@@ -520,7 +520,7 @@ end
 
 local e4Replies = replyTo("e2e4", 1200, 24)
 local goodE4 = {e7e5 = true, c7c5 = true, e7e6 = true, c7c6 = true,
-    g8f6 = true, d7d6 = true}
+    g8f6 = true, d7d6 = true, d7d5 = true, g7g6 = true}
 local e4Ok, e4List = true, {}
 for name in pairs(e4Replies) do
     e4List[#e4List + 1] = tostring(name)
@@ -529,7 +529,8 @@ end
 ok("answers 1.e4 with real openings", e4Ok, table.concat(e4List, ","))
 
 local d4Replies = replyTo("d2d4", 1200, 24)
-local goodD4 = {d7d5 = true, g8f6 = true, e7e6 = true, c7c6 = true}
+local goodD4 = {d7d5 = true, g8f6 = true, e7e6 = true, c7c6 = true,
+    g7g6 = true, f7f5 = true, c7c5 = true}
 local d4Ok, d4List = true, {}
 for name in pairs(d4Replies) do
     d4List[#d4List + 1] = tostring(name)

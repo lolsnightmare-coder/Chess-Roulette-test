@@ -37,6 +37,10 @@ function Profile.new()
         puzzles = {},     -- puzzle id -> true when solved
         achievements = {},-- achievement id -> true
         cardsByType = {ability = 0, curse = 0},
+        cardTiers = {0, 0, 0}, -- cards used at tier 1, 2 and 3
+        winsByColour = {w = 0, b = 0},
+        longestGame = 0,   -- most moves in one game
+        fastestWin = 0,    -- fewest moves in a won game, 0 = none yet
         gamesByMode = {},  -- mode name -> game count
         history = {},      -- last 50 games, newest last
         cardsSeen = {},    -- card id -> true when it was shown in a draw
@@ -183,6 +187,23 @@ function Profile.finishGame(p, opts)
         p.cardsByType.curse = (p.cardsByType.curse or 0)
             + (opts.cardTypes.curse or 0)
     end
+    if opts.cardTiers then
+        p.cardTiers = p.cardTiers or {0, 0, 0}
+        for tier = 1, 3 do
+            p.cardTiers[tier] = (p.cardTiers[tier] or 0)
+                + (opts.cardTiers[tier] or 0)
+        end
+    end
+    local moves = opts.moves or 0
+    if moves > (p.longestGame or 0) then p.longestGame = moves end
+    if won and moves > 0
+        and ((p.fastestWin or 0) == 0 or moves < p.fastestWin) then
+        p.fastestWin = moves
+    end
+    if won then
+        p.winsByColour = p.winsByColour or {w = 0, b = 0}
+        p.winsByColour[colour] = (p.winsByColour[colour] or 0) + 1
+    end
     local mode = opts.mode or "bot"
     p.gamesByMode = p.gamesByMode or {}
     p.gamesByMode[mode] = (p.gamesByMode[mode] or 0) + 1
@@ -238,7 +259,10 @@ function Profile.toData(p)
         cardsUsed = p.cardsUsed, movesPlayed = p.movesPlayed,
         kingsTaken = p.kingsTaken,
         flags = p.flags, puzzles = p.puzzles, achievements = p.achievements,
-        cardsByType = p.cardsByType, gamesByMode = p.gamesByMode,
+        cardsByType = p.cardsByType, cardTiers = p.cardTiers,
+        winsByColour = p.winsByColour, longestGame = p.longestGame,
+        fastestWin = p.fastestWin,
+        gamesByMode = p.gamesByMode,
         history = p.history, cardsSeen = p.cardsSeen,
         cardsOwned = p.cardsOwned, replays = p.replays,
         daily = p.daily, gauntlet = p.gauntlet, seedRuns = p.seedRuns,
@@ -255,12 +279,20 @@ function Profile.fromData(data)
     end
     for _, key in ipairs({"flags", "puzzles", "achievements",
         "cardsByType", "gamesByMode", "history", "cardsSeen",
-        "cardsOwned", "replays", "daily", "gauntlet"}) do
+        "cardsOwned", "replays", "daily", "gauntlet", "cardTiers",
+        "winsByColour"}) do
         if type(data[key]) == "table" then p[key] = data[key] end
     end
-    if type(data.seedRuns) == "number" then p.seedRuns = data.seedRuns end
+    for _, key in ipairs({"seedRuns", "longestGame", "fastestWin"}) do
+        if type(data[key]) == "number" then p[key] = data[key] end
+    end
     p.cardsByType.ability = p.cardsByType.ability or 0
     p.cardsByType.curse = p.cardsByType.curse or 0
+    for tier = 1, 3 do
+        p.cardTiers[tier] = p.cardTiers[tier] or 0
+    end
+    p.winsByColour.w = p.winsByColour.w or 0
+    p.winsByColour.b = p.winsByColour.b or 0
     while #p.history > 50 do table.remove(p.history, 1) end
     if p.level < 1 then p.level = 1 end
     return p

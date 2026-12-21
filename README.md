@@ -117,7 +117,7 @@ Open the CARD CODEX screen on the title screen to read all 135 cards.
 
 ### Bot game
 Pick a level: 600, 900, 1200, 1600 or 2000 Elo. The bot opens with an opening
-book of 43 main lines, so it plays normal openings such as the Italian, the
+book of 108 main lines, so it plays normal openings such as the Italian, the
 Ruy Lopez, the Sicilian and the Queen's Gambit. It scores positions with piece
 squares, pawn structure, rook files, the 7th rank, the bishop pair, king
 safety and pressure on the enemy king. The king score blends from midgame to
@@ -162,11 +162,11 @@ learned weights and the mistakes.
 The bot has seven levels: 600, 900, 1200, 1600, 2000, 2400 and 2800 Elo.
 
 ### Campaign
-Sixteen stages, from 600 to 2800 Elo. Win a stage to open the next one. Cards
-start at stage 3. Each first win gives XP. The list has two pages.
+Twenty-four stages, from 600 to 2800 Elo. Win a stage to open the next one.
+Cards start at stage 3. Each first win gives XP. The list has three pages.
 
 ### Puzzles
-6018 one-move puzzles: 18 hand-made ones and 30 packs of 200 checked
+6030 one-move puzzles: 30 hand-made ones and 30 packs of 200 checked
 positions (files `src/puzzles/packNN.lua`). The goal is to take the enemy
 king. The puzzles show a hint. A solved puzzle stays solved in your profile.
 The list pages seven puzzles at a time.
@@ -191,8 +191,8 @@ The game keeps a profile in the save folder (`profile.lua`).
 - XP and titles: each game gives XP. Wins, fast wins, clean wins and
   curses add more. Titles: Beginner, Learner, Club Player, Tactician,
   Strategist, Expert, Master, Grandmaster.
-- Achievements: 24 goals, from the first game to 200 cards used. Each
-  achievement gives 25 XP.
+- Achievements: 65 goals, from the first game to 1000 games and 2000 cards
+  used. Each achievement gives 25 XP.
 - Totals: games, wins, losses, draws, win streak, moves, cards, kings.
 
 The profile screen shows all of it.
@@ -203,7 +203,7 @@ The profile screen shows all of it.
 
 - SETTINGS: sound volume, music volume, card animation, move dots, board
   letters, auto-save and fast bot moves. Ten board themes.
-- ACHIEVEMENTS: all 48 goals with a tick when done.
+- ACHIEVEMENTS: all 65 goals with a tick when done.
 - CARD CODEX: every card, its tier and its text, seven pages.
 - HOW TO PLAY: eight short pages about the rules and the controls.
 - STATS: games by mode, cards by type and the recent game list.
@@ -230,7 +230,7 @@ src/chess.lua            the chess rules and the board
 src/cards.lua            the 53 cards and their effects
 src/match.lua            one match: hands, effects, draws, clock, save
 src/bot.lua              the bot: levels, evaluation, search, card use
-src/openings.lua         the opening book of 43 main lines
+src/openings.lua         the opening book of 108 main lines
 src/profile.lua          rating, XP, titles, totals
 src/achievements.lua     the 24 goals
 src/settings.lua         checked settings

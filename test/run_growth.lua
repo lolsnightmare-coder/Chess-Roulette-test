@@ -38,25 +38,32 @@ end)())
 -- Opening book ------------------------------------------------------------
 local good, bad = Openings.validate()
 ok("every opening line is legal", good, bad and bad[1])
-ok("the book has at least 70 lines", Openings.lineCount() >= 70,
+ok("the book has at least 100 lines", Openings.lineCount() >= 100,
     Openings.lineCount())
-ok("the book has many positions", Openings.size() > 400, Openings.size())
+ok("the book has many positions", Openings.size() > 600, Openings.size())
 
 -- Campaign -----------------------------------------------------------------
-ok("the campaign has 16 stages", Campaign.count() == 16, Campaign.count())
+ok("the campaign has 24 stages", Campaign.count() == 24, Campaign.count())
 local names, dup = {}, false
 for _, stage in ipairs(Campaign.STAGES) do
     if names[stage.name] then dup = true end
     names[stage.name] = true
-    if stage.index < 1 or stage.index > 16 then dup = true end
+    if stage.index < 1 or stage.index > 24 then dup = true end
 end
 ok("the campaign stages have unique names", not dup)
 local cp = Profile.new()
 cp.flags.campaignBest = 15
 ok("stage 16 is open after 15 wins", Campaign.status(cp, 16) == "open")
 local reward = Campaign.complete(cp, 16, true)
-ok("stage 16 gives its XP and wins the campaign", reward == 700
+ok("stage 16 gives its XP and wins the stage", reward == 700
     and Campaign.status(cp, 16) == "won", reward)
+local finalReward = 0
+for index = 17, 24 do
+    finalReward = Campaign.complete(cp, index, true)
+end
+ok("stage 24 gives its XP and completes the campaign", finalReward == 900
+    and Campaign.status(cp, 24) == "won" and Campaign.best(cp) == 24,
+    finalReward)
 
 -- Puzzles ------------------------------------------------------------------
 ok("the puzzle list has at least 18 puzzles", #Puzzles.list >= 18, #Puzzles.list)
@@ -82,7 +89,7 @@ end
 ok("every puzzle id is unique and has a hint", pgood)
 
 -- Achievements -------------------------------------------------------------
-ok("there are 48 achievements", Achievements.total() == 48,
+ok("there are 65 achievements", Achievements.total() == 65,
     Achievements.total())
 local ids2, dup2 = {}, false
 for _, def in ipairs(Achievements.list) do

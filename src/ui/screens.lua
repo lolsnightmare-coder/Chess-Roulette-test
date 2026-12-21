@@ -118,6 +118,8 @@ function Screens.profile(p)
     Widgets.small("Next title: " .. (nxt and nxt.name or "none"),
         500, 604, 380)
     Widgets.small("XP to next: " .. Profile.xpToNext(p), 500, 630, 380)
+    Widgets.small("Longest game: " .. (p.longestGame or 0) .. " moves",
+        500, 656, 380)
 
     backButton()
 end
@@ -554,9 +556,18 @@ function Screens.stats(p)
         360, "left", Theme.mid, Theme.ability)
     Widgets.label("Curses: " .. (byType.curse or 0), 84, 192,
         360, "left", Theme.mid, Theme.curse)
-    Widgets.small("Cards used: " .. p.cardsUsed, 84, 242, 360)
-    Widgets.small("Moves played: " .. p.movesPlayed, 84, 268, 360)
-    Widgets.small("Kings taken: " .. p.kingsTaken, 84, 294, 360)
+    Widgets.small("Cards used: " .. p.cardsUsed, 84, 236, 360)
+    Widgets.small("Moves played: " .. p.movesPlayed, 84, 258, 360)
+    Widgets.small("Kings taken: " .. p.kingsTaken, 84, 280, 360)
+    local tiers = p.cardTiers or {}
+    Widgets.small("Tier cards: " .. (tiers[1] or 0) .. " / "
+        .. (tiers[2] or 0) .. " / " .. (tiers[3] or 0), 84, 302, 360)
+    local byColour = p.winsByColour or {}
+    Widgets.small("Wins as White: " .. (byColour.w or 0)
+        .. ", as Black: " .. (byColour.b or 0), 84, 324, 360)
+    local fastest = p.fastestWin or 0
+    Widgets.small("Fastest win: " .. (fastest > 0 and (fastest .. " moves")
+        or "none"), 84, 346, 360)
 
     Widgets.panel({x = 500, y = 104, w = 440, h = 250})
     Widgets.small("GAMES BY MODE", 524, 122)

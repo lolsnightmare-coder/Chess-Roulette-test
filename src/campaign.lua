@@ -1,4 +1,4 @@
--- Campaign: sixteen games against stronger bots. Win one to open the next.
+-- Campaign: twenty-four games against stronger bots. Win one to open the next.
 
 local Campaign = {}
 
@@ -66,6 +66,38 @@ Campaign.STAGES = {
     {
         index = 16, name = "The Nightmare", elo = 2800, cards = true, xp = 700,
         text = "The last stage. Beat the nightmare and keep the crown.",
+    },
+    {
+        index = 17, name = "The Card Sharp", elo = 2800, cards = true, xp = 620,
+        text = "She counts every card you hold. Vary your draws.",
+    },
+    {
+        index = 18, name = "The Archivist", elo = 2800, cards = true, xp = 660,
+        text = "He knows your old games. Play a new plan.",
+    },
+    {
+        index = 19, name = "The Red Queen", elo = 2800, cards = true, xp = 700,
+        text = "Her queen leads every attack. Guard your king.",
+    },
+    {
+        index = 20, name = "The Clockmaker", elo = 2800, cards = true, xp = 740,
+        text = "Each draw comes at the worst time. Keep a free card.",
+    },
+    {
+        index = 21, name = "The Blind Monk", elo = 2800, cards = true, xp = 780,
+        text = "He hides his hand and reads yours. Keep your plans quiet.",
+    },
+    {
+        index = 22, name = "The Iron Duke", elo = 2800, cards = true, xp = 820,
+        text = "Hard defense and long games. Break his wall with cards.",
+    },
+    {
+        index = 23, name = "The Storm", elo = 2800, cards = true, xp = 860,
+        text = "Curses fall on every turn. Cleanse and move on.",
+    },
+    {
+        index = 24, name = "The Last King", elo = 2800, cards = true, xp = 900,
+        text = "The final test. Take the king and keep the crown.",
     },
 }
 

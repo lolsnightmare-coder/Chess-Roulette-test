@@ -182,7 +182,7 @@ local function startGame(mode, opts)
     state.botWait = state.settings.fastBot and 0.2 or 0.8
     state.finished = false
     state.stats = {moves = 0, cards = 0, usedCurse = false,
-        cardTypes = {ability = 0, curse = 0}}
+        cardTypes = {ability = 0, curse = 0}, cardTiers = {0, 0, 0}}
     state.playerColour = state.game.chess.turn
     local stage, puzzle
     if opts.stageIndex then stage = Campaign.stage(opts.stageIndex) end
@@ -302,6 +302,10 @@ local function recordCard(before, after)
     if card then
         local kind = card.type == Cards.CURSE and "curse" or "ability"
         state.stats.cardTypes[kind] = state.stats.cardTypes[kind] + 1
+        if card.tier >= 1 and card.tier <= 3 then
+            state.stats.cardTiers[card.tier]
+                = state.stats.cardTiers[card.tier] + 1
+        end
         Profile.seeCard(state.profile, card.id)
     end
     if card and card.type == Cards.CURSE then
@@ -335,7 +339,9 @@ local function finishIfOver()
         botElo = botElo,
         moves = state.stats.moves, cardsUsed = state.stats.cards,
         usedCurse = state.stats.usedCurse, mode = state.playMode,
-        cardTypes = state.stats.cardTypes, date = os.date("%Y.%m.%d"),
+        cardTypes = state.stats.cardTypes,
+        cardTiers = state.stats.cardTiers,
+        date = os.date("%Y.%m.%d"),
     })
     Profile.addReplay(state.profile, state.replay)
     if summary.delta ~= 0 then
@@ -785,7 +791,7 @@ loadGame = function()
     state.cardStep = nil
     state.finished = false
     state.stats = {moves = 0, cards = 0, usedCurse = false,
-        cardTypes = {ability = 0, curse = 0}}
+        cardTypes = {ability = 0, curse = 0}, cardTiers = {0, 0, 0}}
     state.playerColour = "w"
     state.replay = newReplay(state.playMode, nil, nil)
     state.screen = "play"

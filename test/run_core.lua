@@ -116,11 +116,13 @@ ok("the count matches the saves",
 ok("achievements give XP", a.xp > 100)
 
 local all = Profile.new()
-all.games, all.wins = 600, 300
-all.rating, all.bestStreak = 2900, 20
-all.cardsUsed = 1000
-all.cardsByType = {ability = 300, curse = 150}
-all.gamesByMode = {campaign = 5, daily = 5}
+all.games, all.wins = 1000, 500
+all.rating, all.bestStreak = 2900, 30
+all.cardsUsed = 2000
+all.seedRuns = 5
+all.gauntlet = {best = 7}
+all.cardsByType = {ability = 500, curse = 250}
+all.gamesByMode = {campaign = 5, daily = 10, puzzle = 30, gauntlet = 20}
 all.flags.campaignBest = Campaign.count()
 all.flags.beatTwoThousand = true
 all.flags.beatHigh = true
@@ -163,8 +165,30 @@ ok("PGN has a result header", pgn:find('%[Result "1%-0"%]') ~= nil)
 ok("PGN has the move text", pgn:find("1. e4") ~= nil)
 ok("PGN has the card comment", pgn:find("{Shield}") ~= nil)
 
+-- Profile extra stats ------------------------------------------------------
+local st = Profile.new()
+Profile.finishGame(st, {
+    result = "w", colour = "w", botElo = 1200, moves = 34,
+    cardsUsed = 4, cardTiers = {1, 2, 3},
+})
+ok("card tiers are counted", st.cardTiers[1] == 1 and st.cardTiers[2] == 2
+    and st.cardTiers[3] == 3, st.cardTiers[1])
+ok("wins by colour are counted", st.winsByColour.w == 1 and st.winsByColour.b == 0)
+ok("the longest game is kept", st.longestGame == 34, st.longestGame)
+ok("the fastest win is kept", st.fastestWin == 34, st.fastestWin)
+Profile.finishGame(st, {
+    result = "b", colour = "b", botElo = 1200, moves = 22,
+})
+ok("a faster win replaces the fastest win", st.fastestWin == 22, st.fastestWin)
+ok("a longer game does not change the longest", st.longestGame == 34)
+ok("a black win is counted", st.winsByColour.b == 1)
+local stSaved = Profile.fromData(Profile.toData(st))
+ok("the extra stats survive a save", stSaved.longestGame == 34
+    and stSaved.fastestWin == 22 and stSaved.cardTiers[3] == 3
+    and stSaved.winsByColour.b == 1)
+
 -- Campaign ---------------------------------------------------------------
-ok("the campaign has sixteen stages", Campaign.count() == 16, Campaign.count())
+ok("the campaign has twenty-four stages", Campaign.count() == 24, Campaign.count())
 local c = Profile.new()
 ok("stage one is open", Campaign.status(c, 1) == "open")
 ok("stage two is locked", Campaign.status(c, 2) == "locked")

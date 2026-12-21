@@ -173,6 +173,71 @@ Achievements.list = {
         test = function(p)
             return (p.gamesByMode and p.gamesByMode.campaign or 0) >= 5
         end},
+    {id = "campaign_20", name = "Crown Keeper",
+        desc = "Win twenty campaign stages.",
+        test = function(p) return campaignBest(p) >= 20 end},
+    {id = "puzzle_30", name = "Puzzle Pro",
+        desc = "Solve thirty puzzles.",
+        test = function(p) return solvedCount(p) >= 30 end},
+    {id = "puzzle_60", name = "Puzzle Legend",
+        desc = "Solve sixty puzzles.",
+        test = function(p) return solvedCount(p) >= 60 end},
+    {id = "cards_1500", name = "Card Collector",
+        desc = "Use 1500 cards in total.",
+        test = function(p) return p.cardsUsed >= 1500 end},
+    {id = "cards_2000", name = "Card Baron",
+        desc = "Use 2000 cards in total.",
+        test = function(p) return p.cardsUsed >= 2000 end},
+    {id = "ability_500", name = "Miracle Worker",
+        desc = "Use 500 abilities.",
+        test = function(p)
+            return (p.cardsByType and p.cardsByType.ability or 0) >= 500
+        end},
+    {id = "curse_250", name = "Cursed Soul",
+        desc = "Use 250 curses.",
+        test = function(p)
+            return (p.cardsByType and p.cardsByType.curse or 0) >= 250
+        end},
+    {id = "wins_500", name = "Grand Champion",
+        desc = "Win 500 games.",
+        test = function(p) return p.wins >= 500 end},
+    {id = "games_1000", name = "Eternal Player",
+        desc = "Finish 1000 games.",
+        test = function(p) return p.games >= 1000 end},
+    {id = "streak_30", name = "Unbroken",
+        desc = "Win 30 games in a row.",
+        test = function(p) return p.bestStreak >= 30 end},
+    {id = "rating_2800", name = "Peak Form",
+        desc = "Reach a rating of 2800.",
+        test = function(p) return p.rating >= 2800 end},
+    {id = "seed_5", name = "Seed Runner",
+        desc = "Start five seed runs.",
+        test = function(p) return (p.seedRuns or 0) >= 5 end},
+    {id = "gauntlet_three", name = "Gauntlet Ace",
+        desc = "Win three games in one gauntlet run.",
+        test = function(p)
+            return ((p.gauntlet and p.gauntlet.best) or 0) >= 3
+        end},
+    {id = "gauntlet_seven", name = "Gauntlet Master",
+        desc = "Beat all seven bot levels in one gauntlet run.",
+        test = function(p)
+            return ((p.gauntlet and p.gauntlet.best) or 0) >= 7
+        end},
+    {id = "mode_puzzle", name = "Puzzle Addict",
+        desc = "Play thirty puzzles.",
+        test = function(p)
+            return (p.gamesByMode and p.gamesByMode.puzzle or 0) >= 30
+        end},
+    {id = "mode_daily", name = "Daily Regular",
+        desc = "Play ten daily games.",
+        test = function(p)
+            return (p.gamesByMode and p.gamesByMode.daily or 0) >= 10
+        end},
+    {id = "mode_gauntlet", name = "Fighter",
+        desc = "Play twenty gauntlet games.",
+        test = function(p)
+            return (p.gamesByMode and p.gamesByMode.gauntlet or 0) >= 20
+        end},
 }
 
 Achievements.byId = {}
