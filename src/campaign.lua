@@ -1,4 +1,4 @@
--- Campaign: eight games against stronger bots. Win one to open the next.
+-- Campaign: sixteen games against stronger bots. Win one to open the next.
 
 local Campaign = {}
 
@@ -33,7 +33,39 @@ Campaign.STAGES = {
     },
     {
         index = 8, name = "The King", elo = 2200, cards = true, xp = 300,
-        text = "The last game. Beat the king and win the crown.",
+        text = "The king of the old club. Take the crown from him.",
+    },
+    {
+        index = 9, name = "The Spymaster", elo = 2400, cards = true, xp = 340,
+        text = "She reads every drawn hand. Keep a free card ready.",
+    },
+    {
+        index = 10, name = "The Iron Wall", elo = 2400, cards = true, xp = 360,
+        text = "Slow moves and hard defense. Break the wall.",
+    },
+    {
+        index = 11, name = "The Trickster", elo = 2400, cards = true, xp = 380,
+        text = "Curses come fast. Cleanse or play around them.",
+    },
+    {
+        index = 12, name = "The Executioner", elo = 2400, cards = true, xp = 400,
+        text = "One slip and your king is gone. Check every square.",
+    },
+    {
+        index = 13, name = "The Grandmaster", elo = 2800, cards = true, xp = 450,
+        text = "Deep search and sharp cards. Take your time.",
+    },
+    {
+        index = 14, name = "The Oracle", elo = 2800, cards = true, xp = 500,
+        text = "She knows your hand before she draws. Hide your plans.",
+    },
+    {
+        index = 15, name = "The Shadow", elo = 2800, cards = true, xp = 550,
+        text = "The board turns dark. Trust your own ideas.",
+    },
+    {
+        index = 16, name = "The Nightmare", elo = 2800, cards = true, xp = 700,
+        text = "The last stage. Beat the nightmare and keep the crown.",
     },
 }
 

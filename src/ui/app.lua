@@ -45,6 +45,8 @@ local state = {
     toastTime = 0,
     codexPage = 1,
     tutorialPage = 1,
+    campaignPage = 1,
+    achPage = 1,
     paused = false,      -- true while the window has no focus
 }
 
@@ -377,12 +379,14 @@ local function menuClick(hit)
     elseif kind == "play" then
         startBot()
     elseif kind == "campaign" then
+        state.campaignPage = 1
         state.screen = "campaign"
     elseif kind == "puzzles" then
         state.screen = "puzzles"
     elseif kind == "profile" then
         state.screen = "profile"
     elseif kind == "achievements" then
+        state.achPage = 1
         state.screen = "achievements"
     elseif kind == "codex" then
         state.codexPage = 1
@@ -561,7 +565,21 @@ function App.mousepressed(x, y, button)
         local hit = Screens.hit(x, y)
         if hit then
             if hit.kind == "back" then backToMenu()
-            elseif hit.kind == "stage" then startCampaign(hit.value) end
+            elseif hit.kind == "stage" then startCampaign(hit.value)
+            elseif hit.kind == "campage" then
+                state.campaignPage = math.max(1, state.campaignPage + hit.value)
+            end
+        end
+        return
+    end
+
+    if screen == "achievements" then
+        local hit = Screens.hit(x, y)
+        if hit then
+            if hit.kind == "back" then backToMenu()
+            elseif hit.kind == "achpage" then
+                state.achPage = math.max(1, state.achPage + hit.value)
+            end
         end
         return
     end
@@ -945,12 +963,14 @@ function App.draw()
     elseif screen == "settings" then
         Screens.settings(state.settings)
     elseif screen == "achievements" then
-        Screens.achievements(state.profile)
+        local maxPage = Screens.achievements(state.profile, state.achPage)
+        if state.achPage > maxPage then state.achPage = maxPage end
     elseif screen == "codex" then
         local maxPage = Screens.codex(state.codexPage)
         if state.codexPage > maxPage then state.codexPage = maxPage end
     elseif screen == "campaign" then
-        Screens.campaign(state.profile)
+        local maxPage = Screens.campaign(state.profile, state.campaignPage)
+        if state.campaignPage > maxPage then state.campaignPage = maxPage end
     elseif screen == "puzzles" then
         Screens.puzzles(state.profile)
     elseif screen == "tutorial" then

@@ -43,6 +43,30 @@ ok("settings ignore bad saved values", badSave.volume == 0.7 and badSave.theme =
 -- Profile ----------------------------------------------------------------
 local p = Profile.new()
 ok("a new profile is 1200", p.rating == 1200)
+ok("a new profile has stat tables", type(p.cardsByType) == "table"
+    and type(p.gamesByMode) == "table" and type(p.history) == "table")
+Profile.seeCard(p, "shield")
+ok("a seen card is collected", Profile.collected(p, "shield")
+    and not Profile.collected(p, "swap"))
+Profile.ownCard(p, "push")
+ok("an owned card is collected and seen", Profile.collected(p, "push") and p.cardsSeen.push)
+local statProfile = Profile.new()
+Profile.finishGame(statProfile, {
+    result = "w", colour = "w", botElo = 2800, moves = 20, cardsUsed = 3,
+    usedCurse = true, mode = "daily", cardTypes = {ability = 2, curse = 1},
+    date = "2026.12.21",
+})
+ok("card types are counted", statProfile.cardsByType.ability == 2
+    and statProfile.cardsByType.curse == 1)
+ok("games per mode are counted", statProfile.gamesByMode.daily == 1)
+ok("history keeps the game", #statProfile.history == 1
+    and statProfile.history[1].mode == "daily"
+    and statProfile.history[1].date == "2026.12.21")
+ok("a win over 2800 sets both high flags", statProfile.flags.beatHigh
+    and statProfile.flags.beatNightmare)
+local savedStats = Profile.fromData(Profile.toData(statProfile))
+ok("profile stats survive a save", savedStats.cardsByType.ability == 2
+    and savedStats.gamesByMode.daily == 1 and #savedStats.history == 1)
 ok("even players have a 50% chance",
     math.abs(Profile.expected(1200, 1200) - 0.5) < 1e-9)
 ok("stronger players win more often",
@@ -92,11 +116,18 @@ ok("the count matches the saves",
 ok("achievements give XP", a.xp > 100)
 
 local all = Profile.new()
-all.games, all.wins = 100, 50
-all.rating, all.bestStreak = 2000, 10
-all.cardsUsed = 200
-all.flags.campaignBest = 8
+all.games, all.wins = 600, 300
+all.rating, all.bestStreak = 2900, 20
+all.cardsUsed = 1000
+all.cardsByType = {ability = 300, curse = 150}
+all.gamesByMode = {campaign = 5, daily = 5}
+all.flags.campaignBest = Campaign.count()
 all.flags.beatTwoThousand = true
+all.flags.beatHigh = true
+all.flags.beatNightmare = true
+all.flags.wonAsBlack = true
+all.flags.dailyDone = true
+all.flags.gauntletFive = true
 all.flags.wonWithoutCards = true
 all.flags.wonWithCurse = true
 all.flags.wonFast = true
@@ -133,7 +164,7 @@ ok("PGN has the move text", pgn:find("1. e4") ~= nil)
 ok("PGN has the card comment", pgn:find("{Shield}") ~= nil)
 
 -- Campaign ---------------------------------------------------------------
-ok("the campaign has eight stages", Campaign.count() == 8, Campaign.count())
+ok("the campaign has sixteen stages", Campaign.count() == 16, Campaign.count())
 local c = Profile.new()
 ok("stage one is open", Campaign.status(c, 1) == "open")
 ok("stage two is locked", Campaign.status(c, 2) == "locked")

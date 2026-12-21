@@ -26,6 +26,8 @@ Bot.LEVELS = {
     {elo = 1200, depth = 2, window = 0,  choices = 1},
     {elo = 1600, depth = 3, window = 0,  choices = 1},
     {elo = 2000, depth = 4, window = 0,  choices = 1},
+    {elo = 2400, depth = 5, window = 0,  choices = 1},
+    {elo = 2800, depth = 6, window = 0,  choices = 1},
 }
 
 function Bot.levelFor(elo)

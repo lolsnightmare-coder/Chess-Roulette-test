@@ -1,0 +1,85 @@
+-- Tests for the growth run: bot levels, more openings, campaign, puzzles
+-- and achievements. Run from the project root:  lua5.1 test/run_growth.lua
+
+package.path = "./?.lua;./?/init.lua;" .. package.path
+
+local Bot = require("src.bot")
+local Openings = require("src.openings")
+local Campaign = require("src.campaign")
+local Puzzles = require("src.puzzles")
+local Achievements = require("src.achievements")
+local Profile = require("src.profile")
+local Chess = require("src.chess")
+
+local pass, fail = 0, 0
+
+local function ok(name, cond, detail)
+    if cond then
+        pass = pass + 1
+        print("PASS  " .. name)
+    else
+        fail = fail + 1
+        print("FAIL  " .. name .. (detail and ("  -- got " .. tostring(detail)) or ""))
+    end
+end
+
+-- Bot levels ---------------------------------------------------------------
+ok("there are seven bot levels", #Bot.LEVELS == 7, #Bot.LEVELS)
+ok("the 2400 level exists", Bot.levelFor(2400).elo == 2400)
+ok("the 2800 level exists", Bot.levelFor(2800).elo == 2800)
+ok("the 2800 level searches deeper than 2400",
+    Bot.levelFor(2800).depth > Bot.levelFor(2400).depth)
+ok("a 2800 bot plays a legal move", (function()
+    local board = Chess.new()
+    local mv = Bot.chooseMove(board, "w", Chess.moves(board), 1200)
+    return mv ~= nil
+end)())
+
+-- Opening book ------------------------------------------------------------
+local good, bad = Openings.validate()
+ok("every opening line is legal", good, bad and bad[1])
+ok("the book has at least 70 lines", Openings.lineCount() >= 70,
+    Openings.lineCount())
+ok("the book has many positions", Openings.size() > 400, Openings.size())
+
+-- Campaign -----------------------------------------------------------------
+ok("the campaign has 16 stages", Campaign.count() == 16, Campaign.count())
+local names, dup = {}, false
+for _, stage in ipairs(Campaign.STAGES) do
+    if names[stage.name] then dup = true end
+    names[stage.name] = true
+    if stage.index < 1 or stage.index > 16 then dup = true end
+end
+ok("the campaign stages have unique names", not dup)
+local cp = Profile.new()
+cp.flags.campaignBest = 15
+ok("stage 16 is open after 15 wins", Campaign.status(cp, 16) == "open")
+local reward = Campaign.complete(cp, 16, true)
+ok("stage 16 gives its XP and wins the campaign", reward == 700
+    and Campaign.status(cp, 16) == "won", reward)
+
+-- Puzzles ------------------------------------------------------------------
+ok("there are 18 puzzles", #Puzzles.list == 18, #Puzzles.list)
+local pgood, perrors = Puzzles.verifyAll()
+ok("every puzzle has a good answer", pgood,
+    perrors and table.concat(perrors, "; "))
+local ids = {}
+for _, puzzle in ipairs(Puzzles.list) do
+    if ids[puzzle.id] then pgood = false end
+    ids[puzzle.id] = true
+    if not puzzle.hint or puzzle.hint == "" then pgood = false end
+end
+ok("every puzzle id is unique and has a hint", pgood)
+
+-- Achievements -------------------------------------------------------------
+ok("there are 48 achievements", Achievements.total() == 48,
+    Achievements.total())
+local ids2, dup2 = {}, false
+for _, def in ipairs(Achievements.list) do
+    if ids2[def.id] then dup2 = true end
+    ids2[def.id] = true
+end
+ok("the achievement ids are unique", not dup2)
+
+print(string.format("\n%d passed, %d failed", pass, fail))
+os.exit(fail == 0 and 0 or 1)

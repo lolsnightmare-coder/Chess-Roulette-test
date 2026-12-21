@@ -36,7 +36,32 @@ function Profile.new()
         flags = {},       -- one-off facts for achievements
         puzzles = {},     -- puzzle id -> true when solved
         achievements = {},-- achievement id -> true
+        cardsByType = {ability = 0, curse = 0},
+        gamesByMode = {},  -- mode name -> game count
+        history = {},      -- last 50 games, newest last
+        cardsSeen = {},    -- card id -> true when it was shown in a draw
+        cardsOwned = {},   -- card id -> true when it was picked in a draw
     }
+end
+
+-- Record a card that was shown to the player in a draw.
+function Profile.seeCard(p, id)
+    p.cardsSeen = p.cardsSeen or {}
+    p.cardsSeen[id] = true
+end
+
+-- Record a card that the player picked in a draw.
+function Profile.ownCard(p, id)
+    p.cardsSeen = p.cardsSeen or {}
+    p.cardsOwned = p.cardsOwned or {}
+    p.cardsSeen[id] = true
+    p.cardsOwned[id] = true
+end
+
+-- True when the player has seen or picked this card.
+function Profile.collected(p, id)
+    return (p.cardsSeen and p.cardsSeen[id] == true)
+        or (p.cardsOwned and p.cardsOwned[id] == true)
 end
 
 -- The chance that a player with `my` rating beats a bot with `foe` rating.
@@ -140,6 +165,24 @@ function Profile.finishGame(p, opts)
     end
     p.movesPlayed = p.movesPlayed + (opts.moves or 0)
     p.cardsUsed = p.cardsUsed + (opts.cardsUsed or 0)
+    if opts.cardTypes then
+        p.cardsByType = p.cardsByType or {ability = 0, curse = 0}
+        p.cardsByType.ability = (p.cardsByType.ability or 0)
+            + (opts.cardTypes.ability or 0)
+        p.cardsByType.curse = (p.cardsByType.curse or 0)
+            + (opts.cardTypes.curse or 0)
+    end
+    local mode = opts.mode or "bot"
+    p.gamesByMode = p.gamesByMode or {}
+    p.gamesByMode[mode] = (p.gamesByMode[mode] or 0) + 1
+    p.history = p.history or {}
+    p.history[#p.history + 1] = {
+        result = result, colour = colour, mode = mode,
+        elo = opts.botElo, moves = opts.moves or 0,
+        cards = opts.cardsUsed or 0, delta = delta,
+        date = opts.date,
+    }
+    while #p.history > 50 do table.remove(p.history, 1) end
 
     local xp = 12
     if won then xp = xp + 45 end
@@ -155,6 +198,15 @@ function Profile.finishGame(p, opts)
     if won and opts.usedCurse then p.flags.wonWithCurse = true end
     if won and opts.botElo and opts.botElo >= 2000 then
         p.flags.beatTwoThousand = true
+    end
+    if won and opts.botElo and opts.botElo >= 2400 then
+        p.flags.beatHigh = true
+    end
+    if won and opts.botElo and opts.botElo >= 2800 then
+        p.flags.beatNightmare = true
+    end
+    if won and opts.botElo and opts.botElo >= 600 then
+        p.flags.beatAny = true
     end
     if (opts.moves or 0) >= 100 then p.flags.longGame = true end
 
@@ -175,6 +227,9 @@ function Profile.toData(p)
         cardsUsed = p.cardsUsed, movesPlayed = p.movesPlayed,
         kingsTaken = p.kingsTaken,
         flags = p.flags, puzzles = p.puzzles, achievements = p.achievements,
+        cardsByType = p.cardsByType, gamesByMode = p.gamesByMode,
+        history = p.history, cardsSeen = p.cardsSeen,
+        cardsOwned = p.cardsOwned,
     }
 end
 
@@ -186,9 +241,14 @@ function Profile.fromData(data)
         "movesPlayed", "kingsTaken"}) do
         if type(data[key]) == "number" then p[key] = data[key] end
     end
-    for _, key in ipairs({"flags", "puzzles", "achievements"}) do
+    for _, key in ipairs({"flags", "puzzles", "achievements",
+        "cardsByType", "gamesByMode", "history", "cardsSeen",
+        "cardsOwned"}) do
         if type(data[key]) == "table" then p[key] = data[key] end
     end
+    p.cardsByType.ability = p.cardsByType.ability or 0
+    p.cardsByType.curse = p.cardsByType.curse or 0
+    while #p.history > 50 do table.remove(p.history, 1) end
     if p.level < 1 then p.level = 1 end
     return p
 end

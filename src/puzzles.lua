@@ -1,4 +1,4 @@
--- Six small puzzles. The goal is to take the enemy king in one move.
+-- Small puzzles. The goal is to take the enemy king in one move.
 -- The tests check every puzzle, so a bad FEN gives a failed test.
 
 local Chess = require("src.chess")
@@ -41,6 +41,78 @@ Puzzles.list = {
         fen = "7k/8/8/8/8/8/6q1/7K b - - 0 1",
         solution = {from = "g2", to = "h1"},
         hint = "Black plays now. The white king is on h1.",
+    },
+    {
+        id = "rook_rank", name = "Back Rank", piece = "Rook",
+        fen = "3k4/8/8/8/8/8/8/3R2K1 w - - 0 1",
+        solution = {from = "d1", to = "d8"},
+        hint = "The d-file is open all the way up.",
+    },
+    {
+        id = "bishop_corner", name = "Corner Cut", piece = "Bishop",
+        fen = "8/8/8/k7/8/2B5/8/7K w - - 0 1",
+        solution = {from = "c3", to = "a5"},
+        hint = "The bishop moves up and left from c3.",
+    },
+    {
+        id = "knight_rim", name = "Rim Jump", piece = "Knight",
+        fen = "8/8/8/8/k7/8/1N6/K7 w - - 0 1",
+        solution = {from = "b2", to = "a4"},
+        hint = "From b2 the knight jumps two up and one left.",
+    },
+    {
+        id = "queen_rank", name = "First Row", piece = "Queen",
+        fen = "7K/8/8/8/8/8/8/k6Q w - - 0 1",
+        solution = {from = "h1", to = "a1"},
+        hint = "Slide the queen along the first rank.",
+    },
+    {
+        id = "pawn_corner", name = "Corner Pawn", piece = "Pawn",
+        fen = "8/8/8/8/8/k7/1P6/K7 w - - 0 1",
+        solution = {from = "b2", to = "a3"},
+        hint = "A white pawn on b2 takes up and left.",
+    },
+    {
+        id = "black_knight", name = "Night Jump", piece = "Knight",
+        fen = "7k/8/8/8/8/8/5n2/7K b - - 0 1",
+        solution = {from = "f2", to = "h1"},
+        hint = "Black moves now. From f2 the knight reaches h1.",
+    },
+    {
+        id = "black_rook", name = "Black File", piece = "Rook",
+        fen = "7k/8/8/8/8/8/8/r6K b - - 0 1",
+        solution = {from = "a1", to = "h1"},
+        hint = "The first rank is clear for Black.",
+    },
+    {
+        id = "black_bishop", name = "Black Slant", piece = "Bishop",
+        fen = "7k/8/8/3b4/8/8/8/7K b - - 0 1",
+        solution = {from = "d5", to = "h1"},
+        hint = "Black plays now. The bishop looks down to the h1 corner.",
+    },
+    {
+        id = "black_queen", name = "Black Line", piece = "Queen",
+        fen = "7k/8/8/8/8/8/8/1q5K b - - 0 1",
+        solution = {from = "b1", to = "h1"},
+        hint = "The queen slides along the first rank.",
+    },
+    {
+        id = "black_pawn", name = "Black Bite", piece = "Pawn",
+        fen = "7k/8/8/8/8/8/5p2/6K1 b - - 0 1",
+        solution = {from = "f2", to = "g1"},
+        hint = "A black pawn on f2 takes down and right.",
+    },
+    {
+        id = "queen_black_corner", name = "Corner Queen", piece = "Queen",
+        fen = "k7/8/8/8/8/8/6Q1/7K w - - 0 1",
+        solution = {from = "g2", to = "a8"},
+        hint = "The long diagonal runs from g2 to a8.",
+    },
+    {
+        id = "bishop_long", name = "Full Slant", piece = "Bishop",
+        fen = "7k/8/8/8/8/8/8/B6K w - - 0 1",
+        solution = {from = "a1", to = "h8"},
+        hint = "The bishop walks the whole long diagonal.",
     },
 }
 

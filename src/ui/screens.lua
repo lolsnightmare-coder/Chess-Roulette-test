@@ -169,27 +169,43 @@ function Screens.settings(s)
 end
 
 -- Achievements ----------------------------------------------------------
-function Screens.achievements(p)
+local ACH_PER_PAGE = 24
+
+function Screens.achievements(p, page)
     begin()
+    page = page or 1
+    local total = Achievements.total()
+    local maxPage = math.max(1, math.ceil(total / ACH_PER_PAGE))
+    if page > maxPage then page = maxPage end
+    if page < 1 then page = 1 end
     header("ACHIEVEMENTS",
-        Achievements.count(p) .. " of " .. Achievements.total() .. " done.")
+        Achievements.count(p) .. " of " .. total .. " done.")
     local colW = 430
-    for i, def in ipairs(Achievements.list) do
-        local col = (i - 1) % 2
-        local row = math.floor((i - 1) / 2)
+    local first = (page - 1) * ACH_PER_PAGE + 1
+    local last = math.min(total, first + ACH_PER_PAGE - 1)
+    for i = first, last do
+        local def = Achievements.list[i]
+        local n = i - first
+        local col = n % 2
+        local row = math.floor(n / 2)
         local x = 60 + col * (colW + 20)
-        local y = 108 + row * 48
+        local y = 102 + row * 46
         local done = p.achievements[def.id]
         love.graphics.setColor(done and Theme.ability or Theme.panel)
-        love.graphics.rectangle("fill", x, y, colW, 42, 6)
+        love.graphics.rectangle("fill", x, y, colW, 40, 6)
         love.graphics.setColor(done and Theme.text or Theme.dim)
         love.graphics.setFont(Theme.small)
         love.graphics.print((done and "[x] " or "[ ] ") .. def.name,
-            x + 10, y + 5)
-        Widgets.tiny(def.desc, x + 10, y + 23, colW - 20,
+            x + 10, y + 4)
+        Widgets.tiny(def.desc, x + 10, y + 21, colW - 20,
             done and Theme.dim or Theme.faint)
     end
-    backButton()
+    add("achpage", page - 1, 340, 724, 120, 44, "<", false)
+    Widgets.small("Page " .. page .. " of " .. maxPage, 480, 736, 100,
+        Theme.dim, "center")
+    add("achpage", page + 1, 600, 724, 120, 44, ">", false)
+    add("back", nil, 24, 724, 120, 44, "BACK")
+    return maxPage
 end
 
 -- Card codex ------------------------------------------------------------
@@ -252,13 +268,24 @@ local function stateWord(status)
     return "LOCKED", Theme.faint
 end
 
-function Screens.campaign(p)
+local CAMP_PER_PAGE = 8
+
+function Screens.campaign(p, page)
     begin()
-    header("CAMPAIGN", stagesWon(p) .. " of " .. Campaign.count()
+    page = page or 1
+    local total = Campaign.count()
+    local maxPage = math.max(1, math.ceil(total / CAMP_PER_PAGE))
+    if page > maxPage then page = maxPage end
+    if page < 1 then page = 1 end
+    header("CAMPAIGN", stagesWon(p) .. " of " .. total
         .. " stages won. Cards start at stage 3.")
 
-    for i, stage in ipairs(Campaign.STAGES) do
-        local y = 104 + (i - 1) * 70
+    local first = (page - 1) * CAMP_PER_PAGE + 1
+    local last = math.min(total, first + CAMP_PER_PAGE - 1)
+    for i = first, last do
+        local stage = Campaign.STAGES[i]
+        local row = i - first
+        local y = 104 + row * 70
         local status = Campaign.status(p, i)
         local colour = Theme.panel
         if status == "won" then colour = {0.15, 0.30, 0.18}
@@ -290,7 +317,12 @@ function Screens.campaign(p)
         add("stage", i, 840, y + 9, 96, 42, label, status == "open",
             status == "open" and "primary" or nil)
     end
-    backButton()
+    add("campage", page - 1, 340, 724, 120, 44, "<", false)
+    Widgets.small("Page " .. page .. " of " .. maxPage, 480, 736, 100,
+        Theme.dim, "center")
+    add("campage", page + 1, 600, 724, 120, 44, ">", false)
+    add("back", nil, 24, 724, 120, 44, "BACK")
+    return maxPage
 end
 
 -- Puzzles ---------------------------------------------------------------

@@ -221,7 +221,7 @@ for _, mv in ipairs(Chess.moves(board)) do
     if choice and mv.from == choice.from and mv.to == choice.to then isLegal = true end
 end
 ok("bot returns a legal move", isLegal)
-ok("five Elo levels exist", #Bot.LEVELS == 5)
+ok("seven Elo levels exist", #Bot.LEVELS == 7)
 ok("Elo labels go up", Bot.LEVELS[1].elo < Bot.LEVELS[5].elo)
 
 

@@ -190,7 +190,7 @@ The profile screen shows all of it.
 
 - SETTINGS: sound volume, music volume, card animation, move dots, board
   letters, auto-save and fast bot moves. Five board themes.
-- ACHIEVEMENTS: all 24 goals with a tick when done.
+- ACHIEVEMENTS: all 48 goals with a tick when done.
 - CARD CODEX: every card, its tier and its text, five pages.
 - HOW TO PLAY: four short pages about the rules and the controls.
 - LAST GAME: the replay after a game, with PGN export.
@@ -217,7 +217,7 @@ src/profile.lua          rating, XP, titles, totals
 src/achievements.lua     the 24 goals
 src/settings.lua         checked settings
 src/campaign.lua         the eight stages
-src/puzzles.lua          the six puzzles
+src/puzzles.lua          the eighteen puzzles
 src/replay.lua           move list and PGN writer
 src/hint.lua             one good move for the player
 src/ui/theme.lua         colours, board themes, fonts
@@ -236,7 +236,8 @@ test/train_bot.lua       self-play training for the bot weights
 test/train_selfplay.lua  5000-game self-play training and mistake audit
 test/run_core.lua        profile, settings, achievement, replay, campaign,
                          puzzle, new card and hint tests
-test/all.lua             runs all four test files
+test/run_growth.lua      bot level, opening, campaign, puzzle and goal tests
+test/all.lua             runs all test files
 test/smoke_ui.lua        draws every screen with a fake love table
 CREDITS.md               the CC0 asset sources
 BOT-LESSONS.md           bot tests, merge, training results and mistakes

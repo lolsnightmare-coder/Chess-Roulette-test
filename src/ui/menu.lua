@@ -12,7 +12,7 @@ local Menu = {}
 
 local buttons = {}
 
-local ELO = {600, 900, 1200, 1600, 2000}
+local ELO = {600, 900, 1200, 1600, 2000, 2400, 2800}
 
 local PLAY = {x = 72, y = 248, w = 336, h = 64}
 local CAMPAIGN = {x = 72, y = 328, w = 162, h = 48}
@@ -41,7 +41,7 @@ local function build()
     add("campaign", true, CAMPAIGN)
     add("puzzles", true, PUZZLES)
     for i, elo in ipairs(ELO) do
-        add("elo", elo, {x = 72 + (i - 1) * 68, y = 426, w = 60, h = 40})
+        add("elo", elo, {x = 72 + (i - 1) * 48, y = 426, w = 44, h = 40})
     end
     add("cards", true, CARDS)
     add("hints", true, HINTS)
