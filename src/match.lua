@@ -43,8 +43,17 @@ local function newEffects()
         pawnTurns = 0,    -- moves left that must be pawn moves (Tremble)
         homeOnly = false,
         noFreeTurns = 0,  -- turns left with no free cards (Locked Hand)
+        noBishop = false, -- next move cannot be a bishop move
+        noRook = false,   -- next move cannot be a rook move
+        noQueen = false,  -- next move cannot be a queen move
+        mustCapture = false, -- next move must take a piece
+        typeSafe = {},    -- piece type -> turns it cannot be taken
+        frozenType = {},  -- piece type -> turns it cannot move
     }
 end
+
+local TYPE_WORD = {p = "pawns", n = "knights", b = "bishops",
+    r = "rooks", q = "queen", k = "king"}
 
 -- A full hand size for one side. Clogged takes one slot away.
 function Match.handCap(m, colour)
@@ -151,6 +160,25 @@ local function effectParts(e)
     if e.noFreeTurns and e.noFreeTurns > 0 then
         parts[#parts + 1] = "no free cards " .. e.noFreeTurns
     end
+    if e.noBishop then parts[#parts + 1] = "no bishop moves" end
+    if e.noRook then parts[#parts + 1] = "no rook moves" end
+    if e.noQueen then parts[#parts + 1] = "no queen moves" end
+    if e.mustCapture then parts[#parts + 1] = "must capture" end
+    for _, key in ipairs({"typeSafe", "frozenType"}) do
+        local kinds = {}
+        for kind, turns in pairs(e[key] or {}) do
+            if turns > 0 then kinds[#kinds + 1] = kind end
+        end
+        table.sort(kinds)
+        for _, kind in ipairs(kinds) do
+            local word = TYPE_WORD[kind] or kind
+            if key == "typeSafe" then
+                parts[#parts + 1] = "guards " .. word .. " " .. e[key][kind]
+            else
+                parts[#parts + 1] = word .. " frozen " .. e[key][kind]
+            end
+        end
+    end
     if e.reveal and e.reveal.id then
         local shown = Cards.byId[e.reveal.id]
         parts[#parts + 1] = "shows "
@@ -194,7 +222,12 @@ function Match.moveAllowed(m, move)
         if foe.shielded[move.to] and foe.shielded[move.to] > 0 then
             return false
         end
+        if (foe.typeSafe[Chess.typeOf(move.capture)] or 0) > 0 then
+            return false
+        end
         if mine.noCapture then return false end
+    elseif mine.mustCapture then
+        return false
     end
     local kind = Chess.typeOf(move.piece)
     if mine.pawnOnly and kind ~= "p" then return false end
@@ -208,6 +241,10 @@ function Match.moveAllowed(m, move)
         return false
     end
     if mine.noKnight and kind == "n" then return false end
+    if mine.noBishop and kind == "b" then return false end
+    if mine.noRook and kind == "r" then return false end
+    if mine.noQueen and kind == "q" then return false end
+    if (mine.frozenType[kind] or 0) > 0 then return false end
     if mine.homeOnly then
         local rank = Chess.rankOf(move.to)
         if colour == "w" and rank > 4 then return false end
@@ -251,6 +288,10 @@ local function clearMoveFlags(effects)
     effects.lightOnly = false
     effects.noKnight = false
     effects.homeOnly = false
+    effects.noBishop = false
+    effects.noRook = false
+    effects.noQueen = false
+    effects.mustCapture = false
     if (effects.pawnTurns or 0) > 0 then
         effects.pawnTurns = effects.pawnTurns - 1
         if effects.pawnTurns > 0 then effects.pawnOnly = true end
@@ -281,6 +322,12 @@ local function tickEffects(effects)
     for sq, turns in pairs(effects.shielded) do
         if turns <= 1 then effects.shielded[sq] = nil
         else effects.shielded[sq] = turns - 1 end
+    end
+    for _, key in ipairs({"typeSafe", "frozenType"}) do
+        for kind, turns in pairs(effects[key] or {}) do
+            if turns <= 1 then effects[key][kind] = nil
+            else effects[key][kind] = turns - 1 end
+        end
     end
 end
 

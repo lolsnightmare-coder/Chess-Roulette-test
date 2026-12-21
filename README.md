@@ -109,7 +109,7 @@ Peek opens the other hand for three turns. While the bot hand is open, the
 side panel shows the bot cards below your hand. The side panel also shows the
 active effects for both sides, the material lead and the last card played.
 
-Open the CARD CODEX screen on the title screen to read all 93 cards.
+Open the CARD CODEX screen on the title screen to read all 135 cards.
 
 ---
 
@@ -204,7 +204,7 @@ The profile screen shows all of it.
 - SETTINGS: sound volume, music volume, card animation, move dots, board
   letters, auto-save and fast bot moves. Ten board themes.
 - ACHIEVEMENTS: all 48 goals with a tick when done.
-- CARD CODEX: every card, its tier and its text, five pages.
+- CARD CODEX: every card, its tier and its text, seven pages.
 - HOW TO PLAY: eight short pages about the rules and the controls.
 - STATS: games by mode, cards by type and the recent game list.
 - CARD COLLECTION: every card you have seen or picked in a draw.

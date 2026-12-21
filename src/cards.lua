@@ -787,9 +787,11 @@ local list = {
     },
 }
 
--- More cards live in their own file, so both lists stay short.
-for _, card in ipairs(require("src.cards_more")) do
-    list[#list + 1] = card
+-- More cards live in their own files, so the main list stays short.
+for _, file in ipairs({"src.cards_more", "src.cards_pack3"}) do
+    for _, card in ipairs(require(file)) do
+        list[#list + 1] = card
+    end
 end
 
 Cards.byId = {}
@@ -845,6 +847,27 @@ function Cards.targetSquares(m, colour, kind)
         elseif kind == "enemyKnight" then
             ok = piece and Chess.colourOf(piece) == foe
                 and Chess.typeOf(piece) == "n"
+        elseif kind == "ownBishop" then
+            ok = piece and Chess.colourOf(piece) == colour
+                and Chess.typeOf(piece) == "b"
+        elseif kind == "ownRook" then
+            ok = piece and Chess.colourOf(piece) == colour
+                and Chess.typeOf(piece) == "r"
+        elseif kind == "enemyBishop" then
+            ok = piece and Chess.colourOf(piece) == foe
+                and Chess.typeOf(piece) == "b"
+        elseif kind == "enemyRook" then
+            ok = piece and Chess.colourOf(piece) == foe
+                and Chess.typeOf(piece) == "r"
+        elseif kind == "enemyQueen" then
+            ok = piece and Chess.colourOf(piece) == foe
+                and Chess.typeOf(piece) == "q"
+        elseif kind == "emptyLight" then
+            ok = piece == nil
+                and (Chess.fileOf(sq) + Chess.rankOf(sq)) % 2 == 0
+        elseif kind == "emptyDark" then
+            ok = piece == nil
+                and (Chess.fileOf(sq) + Chess.rankOf(sq)) % 2 == 1
         elseif kind == "emptyHome" then
             ok = piece == nil and onHomeRanks(colour, sq)
         elseif kind == "ownPawnHigh" then

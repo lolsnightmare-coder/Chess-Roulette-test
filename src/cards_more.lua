@@ -141,7 +141,7 @@ local list = {
     },
     {
         id = "cleanse", name = "Cleanse", type = ABILITY, tier = 1, free = true,
-        desc = "Clear your move curses and edge block. You still move.",
+        desc = "Clear your move curses, edge block and piece locks. You move.",
         targets = {},
         apply = function(m, colour, sqs)
             local e = m.effects[colour]
@@ -149,6 +149,8 @@ local list = {
             e.narrow, e.pawnTurns = 0, 0
             e.knightOnly, e.kingOnly = false, false
             e.noPawn, e.lightOnly, e.noKnight, e.homeOnly = false, false, false, false
+            e.noBishop, e.noRook, e.noQueen = false, false, false
+            e.mustCapture, e.frozenType = false, {}
             return true
         end,
     },

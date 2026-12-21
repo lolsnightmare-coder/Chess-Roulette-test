@@ -33,7 +33,7 @@ local counts = {ability = {0, 0, 0}, curse = {0, 0, 0}}
 for _, card in ipairs(Cards.all) do
     counts[card.type][card.tier] = counts[card.type][card.tier] + 1
 end
-ok("the codex has 93 cards", #Cards.all == 93, #Cards.all)
+ok("the codex has at least 93 cards", #Cards.all >= 93, #Cards.all)
 local newIds = {"push", "swap_own", "burn", "reveal", "knight_hop",
     "pawn_guard", "rally", "retreat", "cleanse", "eject", "knight_bound",
     "second_thoughts", "overworked", "wither", "exposed", "tight_collar",

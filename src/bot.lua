@@ -425,6 +425,16 @@ local function effectStaticScore(e, handScore)
         if e.openBook and e.openBook > 0 then
             score = score - 5 * e.openBook
         end
+        if e.noBishop then score = score - 20 end
+        if e.noRook then score = score - 20 end
+        if e.noQueen then score = score - 20 end
+        if e.mustCapture then score = score - 30 end
+        for kind, turns in pairs(e.frozenType or {}) do
+            score = score - 25 * math.min(turns, 3)
+        end
+        for kind, turns in pairs(e.typeSafe or {}) do
+            score = score + 10 * math.min(turns, 3)
+        end
     end
     if handScore then score = score + handScore end
     return score
@@ -661,7 +671,9 @@ local function activeEffects(effects)
         local e = effects[colour]
         if e and ((e.kingSafe or 0) > 0 or (e.narrow or 0) > 0
             or e.pawnOnly or e.noCapture or e.samePiece
-            or next(e.frozen or {}) or next(e.shielded or {})) then
+            or e.noBishop or e.noRook or e.noQueen or e.mustCapture
+            or next(e.frozen or {}) or next(e.shielded or {})
+            or next(e.typeSafe or {}) or next(e.frozenType or {})) then
             return effects
         end
     end
@@ -729,12 +741,24 @@ local function allowedInSearch(ctx, colour, move)
             if file == 1 or file == 8 then return false end
         end
         if move.capture and mine.noCapture then return false end
+        if not move.capture and mine.mustCapture then return false end
+        local kind = KIND_OF[move.piece]
+        if mine.noBishop and kind == "b" then return false end
+        if mine.noRook and kind == "r" then return false end
+        if mine.noQueen and kind == "q" then return false end
+        if mine.frozenType and (mine.frozenType[kind] or 0) > 0 then
+            return false
+        end
     end
     if foe and move.capture then
         if KIND_OF[move.capture] == "k" and (foe.kingSafe or 0) > 0 then
             return false
         end
         if foe.shielded and (foe.shielded[move.to] or 0) > 0 then
+            return false
+        end
+        if foe.typeSafe
+            and (foe.typeSafe[KIND_OF[move.capture]] or 0) > 0 then
             return false
         end
     end
