@@ -55,6 +55,7 @@ local state = {
     tutorialPage = 1,
     campaignPage = 1,
     achPage = 1,
+    puzzlePage = 1,
     paused = false,      -- true while the window has no focus
 }
 
@@ -461,6 +462,7 @@ local function menuClick(hit)
         state.campaignPage = 1
         state.screen = "campaign"
     elseif kind == "puzzles" then
+        state.puzzlePage = 1
         state.screen = "puzzles"
     elseif kind == "profile" then
         state.screen = "profile"
@@ -685,7 +687,10 @@ function App.mousepressed(x, y, button)
         local hit = Screens.hit(x, y)
         if hit then
             if hit.kind == "back" then backToMenu()
-            elseif hit.kind == "puzzle" then startPuzzle(hit.value) end
+            elseif hit.kind == "puzzle" then startPuzzle(hit.value)
+            elseif hit.kind == "puzpage" then
+                state.puzzlePage = math.max(1, state.puzzlePage + hit.value)
+            end
         end
         return
     end
@@ -1127,7 +1132,8 @@ function App.draw()
         local maxPage = Screens.campaign(state.profile, state.campaignPage)
         if state.campaignPage > maxPage then state.campaignPage = maxPage end
     elseif screen == "puzzles" then
-        Screens.puzzles(state.profile)
+        local maxPage = Screens.puzzles(state.profile, state.puzzlePage)
+        if state.puzzlePage > maxPage then state.puzzlePage = maxPage end
     elseif screen == "tutorial" then
         Screens.tutorial(state.tutorialPage)
     elseif screen == "stats" then

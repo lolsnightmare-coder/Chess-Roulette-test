@@ -326,12 +326,23 @@ function Screens.campaign(p, page)
 end
 
 -- Puzzles ---------------------------------------------------------------
-function Screens.puzzles(p)
+local PUZZLES_PER_PAGE = 7
+
+function Screens.puzzles(p, page)
     begin()
-    header("PUZZLES", Puzzles.solvedCount(p) .. " of " .. #Puzzles.list
+    page = page or 1
+    local total = #Puzzles.list
+    local maxPage = math.max(1, math.ceil(total / PUZZLES_PER_PAGE))
+    if page > maxPage then page = maxPage end
+    if page < 1 then page = 1 end
+    header("PUZZLES", Puzzles.solvedCount(p) .. " of " .. total
         .. " solved. Take the enemy king in one move.")
-    for i, puzzle in ipairs(Puzzles.list) do
-        local y = 110 + (i - 1) * 82
+    local first = (page - 1) * PUZZLES_PER_PAGE + 1
+    local last = math.min(total, first + PUZZLES_PER_PAGE - 1)
+    for i = first, last do
+        local puzzle = Puzzles.list[i]
+        local row = i - first
+        local y = 110 + row * 82
         local solved = Puzzles.solved(p, puzzle.id)
         love.graphics.setColor(solved and {0.15, 0.30, 0.18} or Theme.panel)
         love.graphics.rectangle("fill", 60, y, 880, 68, 8)
@@ -342,7 +353,12 @@ function Screens.puzzles(p)
         add("puzzle", puzzle.id, 820, y + 13, 100, 42,
             solved and "AGAIN" or "PLAY", solved)
     end
-    backButton()
+    add("puzpage", page - 1, 340, 724, 120, 44, "<", false)
+    Widgets.small("Page " .. page .. " of " .. maxPage, 480, 736, 100,
+        Theme.dim, "center")
+    add("puzpage", page + 1, 600, 724, 120, 44, ">", false)
+    add("back", nil, 24, 724, 120, 44, "BACK")
+    return maxPage
 end
 
 -- Tutorial --------------------------------------------------------------

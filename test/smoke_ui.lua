@@ -144,6 +144,8 @@ App.keypressed("escape")
 -- Puzzles list and a puzzle game.
 click(327, 352)
 ok("the puzzle list draws", draw())
+click(660, 746)
+ok("the puzzle list turns a page", draw())
 click(870, 123)
 ok("a puzzle game starts", draw())
 ok("the puzzle screen is active", true)

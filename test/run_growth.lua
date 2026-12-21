@@ -59,7 +59,17 @@ ok("stage 16 gives its XP and wins the campaign", reward == 700
     and Campaign.status(cp, 16) == "won", reward)
 
 -- Puzzles ------------------------------------------------------------------
-ok("there are 18 puzzles", #Puzzles.list == 18, #Puzzles.list)
+ok("the puzzle list has at least 18 puzzles", #Puzzles.list >= 18, #Puzzles.list)
+ok("every puzzle id is unique", (function()
+    local seen, count = {}, 0
+    for _, puzzle in ipairs(Puzzles.list) do
+        if not seen[puzzle.id] then
+            seen[puzzle.id] = true
+            count = count + 1
+        end
+    end
+    return count == #Puzzles.list
+end)())
 local pgood, perrors = Puzzles.verifyAll()
 ok("every puzzle has a good answer", pgood,
     perrors and table.concat(perrors, "; "))

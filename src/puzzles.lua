@@ -116,6 +116,16 @@ Puzzles.list = {
     },
 }
 
+-- Extra puzzle packs live in src/puzzles/packNN.lua. They load in order.
+for pack = 1, 64 do
+    local ok, list = pcall(require, string.format("src.puzzles.pack%02d", pack))
+    if ok and type(list) == "table" then
+        for _, puzzle in ipairs(list) do
+            Puzzles.list[#Puzzles.list + 1] = puzzle
+        end
+    end
+end
+
 Puzzles.byId = {}
 for _, puzzle in ipairs(Puzzles.list) do
     Puzzles.byId[puzzle.id] = puzzle

@@ -159,13 +159,26 @@ first draw in the first round, as a normal game does. `BOT-LESSONS.md` records
 the test results, the
 learned weights and the mistakes.
 
+The bot has seven levels: 600, 900, 1200, 1600, 2000, 2400 and 2800 Elo.
+
 ### Campaign
-Eight stages, from 600 to 2200 Elo. Win a stage to open the next one. Cards
-start at stage 3. Each first win gives XP.
+Sixteen stages, from 600 to 2800 Elo. Win a stage to open the next one. Cards
+start at stage 3. Each first win gives XP. The list has two pages.
 
 ### Puzzles
-Six one-move puzzles. The goal is to take the enemy king. The puzzles show a
-hint. A solved puzzle stays solved in your profile.
+6018 one-move puzzles: 18 hand-made ones and 30 packs of 200 checked
+positions (files `src/puzzles/packNN.lua`). The goal is to take the enemy
+king. The puzzles show a hint. A solved puzzle stays solved in your profile.
+The list pages seven puzzles at a time.
+
+### Daily, seed and gauntlet
+Daily uses today's date as the seed. Seed run counts up from 1000. Two games
+with the same seed offer the same cards. The daily result is saved in the
+profile. Gauntlet is one run through all seven bot levels: a win moves up a
+level and a loss sends you back to the first level.
+
+`tools/gen_puzzles.lua` makes the puzzle packs. It checks that every puzzle
+has exactly one legal move that takes the king.
 
 ---
 
@@ -222,7 +235,10 @@ src/profile.lua          rating, XP, titles, totals
 src/achievements.lua     the 24 goals
 src/settings.lua         checked settings
 src/campaign.lua         the eight stages
-src/puzzles.lua          the eighteen puzzles
+src/puzzles.lua          the base puzzles and the pack loader
+src/puzzles/pack01..30   the generated puzzle packs (200 each)
+src/cards_more.lua      the 40 extra cards
+src/modes.lua            daily, seed and gauntlet mode rules
 src/replay.lua           move list and PGN writer
 src/hint.lua             one good move for the player
 src/ui/theme.lua         colours, board themes, fonts
