@@ -161,7 +161,7 @@ local fenState = Chess.fromFen(puzzle.fen)
 ok("a puzzle FEN loads", fenState.turn == "w" and fenState.board[Chess.parseSquare("a8")] == "bk")
 
 -- New cards --------------------------------------------------------------
-ok("the card codex has every card", #Cards.all == 53, #Cards.all)
+ok("the card codex has every card", #Cards.all == 93, #Cards.all)
 local named = true
 for _, card in ipairs(Cards.all) do
     if not card.id or not card.name or not card.desc or not card.tier

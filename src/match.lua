@@ -32,7 +32,23 @@ local function newEffects()
         openBook = 0,     -- turns left with the hand open
         skipNext = false, -- lose the next turn (Skip)
         spy = nil,        -- square of an enemy piece you may move once (Spy)
+        warded = {},      -- square -> turns it cannot be picked by a card
+        reveal = nil,     -- {id = card id, turns = n} shown to the enemy
+        lostSlot = 0,     -- card slots lost for the game (Clogged)
+        knightOnly = false,
+        kingOnly = false,
+        noPawn = false,
+        lightOnly = false,
+        noKnight = false,
+        pawnTurns = 0,    -- moves left that must be pawn moves (Tremble)
+        homeOnly = false,
+        noFreeTurns = 0,  -- turns left with no free cards (Locked Hand)
     }
+end
+
+-- A full hand size for one side. Clogged takes one slot away.
+function Match.handCap(m, colour)
+    return math.max(1, Match.MAX_HAND - (m.effects[colour].lostSlot or 0))
 end
 
 -- Undo snapshots are kept one level deep. A full copy of the prior stack
@@ -79,7 +95,7 @@ function Match.nextDraft(m)
     if not m.cardsOn then return m end
     while #m.queue > 0 do
         local colour = table.remove(m.queue, 1)
-        if #m.hands[colour] < Match.MAX_HAND then
+        if #m.hands[colour] < Match.handCap(m, colour) then
             m.pending = {
                 colour = colour,
                 cards = Cards.offer(Cards.tierAtMove(m.chess.fullmove)),
@@ -107,8 +123,26 @@ local function effectParts(e)
     end
     if e.skipNext then parts[#parts + 1] = "loses next turn" end
     if e.spy then parts[#parts + 1] = "spy " .. Chess.squareName(e.spy) end
-    for _, key in ipairs({"frozen", "shielded"}) do
-        local word = key == "frozen" and "frozen " or "shield "
+    if e.pawnTurns and e.pawnTurns > 0 then
+        parts[#parts + 1] = "pawns only " .. e.pawnTurns
+    end
+    if e.knightOnly then parts[#parts + 1] = "knights only" end
+    if e.kingOnly then parts[#parts + 1] = "king move only" end
+    if e.noPawn then parts[#parts + 1] = "no pawn moves" end
+    if e.lightOnly then parts[#parts + 1] = "small pieces only" end
+    if e.noKnight then parts[#parts + 1] = "no knight moves" end
+    if e.homeOnly then parts[#parts + 1] = "own half only" end
+    if e.noFreeTurns and e.noFreeTurns > 0 then
+        parts[#parts + 1] = "no free cards " .. e.noFreeTurns
+    end
+    if e.reveal and e.reveal.id then
+        local shown = Cards.byId[e.reveal.id]
+        parts[#parts + 1] = "shows "
+            .. (shown and shown.name or e.reveal.id) .. " " .. e.reveal.turns
+    end
+    for _, key in ipairs({"frozen", "shielded", "warded"}) do
+        local word = key == "frozen" and "frozen "
+            or key == "warded" and "ward " or "shield "
         local squares = {}
         for sq, turns in pairs(e[key] or {}) do
             if turns > 0 then squares[#squares + 1] = sq end
@@ -146,7 +180,23 @@ function Match.moveAllowed(m, move)
         end
         if mine.noCapture then return false end
     end
-    if mine.pawnOnly and Chess.typeOf(move.piece) ~= "p" then return false end
+    local kind = Chess.typeOf(move.piece)
+    if mine.pawnOnly and kind ~= "p" then return false end
+    if mine.pawnTurns and mine.pawnTurns > 0 and kind ~= "p" then
+        return false
+    end
+    if mine.knightOnly and kind ~= "n" then return false end
+    if mine.kingOnly and kind ~= "k" then return false end
+    if mine.noPawn and kind == "p" then return false end
+    if mine.lightOnly and kind ~= "p" and kind ~= "n" and kind ~= "b" then
+        return false
+    end
+    if mine.noKnight and kind == "n" then return false end
+    if mine.homeOnly then
+        local rank = Chess.rankOf(move.to)
+        if colour == "w" and rank > 4 then return false end
+        if colour == "b" and rank < 5 then return false end
+    end
     if mine.samePiece and move.from ~= mine.samePiece then return false end
     if mine.narrow > 0 then
         local file = Chess.fileOf(move.to)
@@ -179,6 +229,16 @@ local function clearMoveFlags(effects)
     effects.pawnOnly = false
     effects.noCapture = false
     effects.samePiece = nil
+    effects.knightOnly = false
+    effects.kingOnly = false
+    effects.noPawn = false
+    effects.lightOnly = false
+    effects.noKnight = false
+    effects.homeOnly = false
+    if (effects.pawnTurns or 0) > 0 then
+        effects.pawnTurns = effects.pawnTurns - 1
+        if effects.pawnTurns > 0 then effects.pawnOnly = true end
+    end
 end
 
 -- Timers count down at the end of each turn of the owner.
@@ -187,6 +247,17 @@ local function tickEffects(effects)
     if effects.silence > 0 then effects.silence = effects.silence - 1 end
     if effects.kingSafe > 0 then effects.kingSafe = effects.kingSafe - 1 end
     if effects.openBook and effects.openBook > 0 then effects.openBook = effects.openBook - 1 end
+    if (effects.noFreeTurns or 0) > 0 then
+        effects.noFreeTurns = effects.noFreeTurns - 1
+    end
+    if effects.reveal then
+        effects.reveal.turns = effects.reveal.turns - 1
+        if effects.reveal.turns <= 0 then effects.reveal = nil end
+    end
+    for sq, turns in pairs(effects.warded or {}) do
+        if turns <= 1 then effects.warded[sq] = nil
+        else effects.warded[sq] = turns - 1 end
+    end
     for sq, turns in pairs(effects.frozen) do
         if turns <= 1 then effects.frozen[sq] = nil
         else effects.frozen[sq] = turns - 1 end
@@ -215,8 +286,8 @@ function Match.finishTurn(m, colour, madeMove)
     m = applySkip(m)
     if m.cardsOn and not m.chess.winner and m.chess.fullmove >= m.nextDraw then
         m.nextDraw = m.nextDraw + Match.DRAW_EVERY
-        if #m.hands.w < Match.MAX_HAND then m.queue[#m.queue + 1] = "w" end
-        if #m.hands.b < Match.MAX_HAND then m.queue[#m.queue + 1] = "b" end
+        if #m.hands.w < Match.handCap(m, "w") then m.queue[#m.queue + 1] = "w" end
+        if #m.hands.b < Match.handCap(m, "b") then m.queue[#m.queue + 1] = "b" end
     end
     return Match.nextDraft(m)
 end
@@ -279,6 +350,9 @@ function Match.useCard(m, index, squares)
     if not id then return nil, "There is no card there." end
     local card = Cards.byId[id]
     if not card.apply then return nil, "This card is not ready in this build." end
+    if card.free and (m.effects[colour].noFreeTurns or 0) > 0 then
+        return nil, "Free cards are locked."
+    end
 
     local n = Match.copy(m)
     n.prior[#n.prior + 1] = Match.copy(m)
@@ -302,7 +376,7 @@ function Match.pickDraft(m, index)
     local id = n.pending.cards[index]
     if not id then return nil, "There is no card there." end
     local colour = n.pending.colour
-    if #n.hands[colour] < Match.MAX_HAND then
+    if #n.hands[colour] < Match.handCap(n, colour) then
         n.hands[colour][#n.hands[colour] + 1] = id
     end
     n.pending = nil

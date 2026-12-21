@@ -787,6 +787,11 @@ local list = {
     },
 }
 
+-- More cards live in their own file, so both lists stay short.
+for _, card in ipairs(require("src.cards_more")) do
+    list[#list + 1] = card
+end
+
 Cards.byId = {}
 Cards.ready = {}
 
@@ -831,6 +836,15 @@ function Cards.targetSquares(m, colour, kind)
         elseif kind == "enemyPawn" then
             ok = piece and Chess.colourOf(piece) == foe
                 and Chess.typeOf(piece) == "p"
+        elseif kind == "ownKnight" then
+            ok = piece and Chess.colourOf(piece) == colour
+                and Chess.typeOf(piece) == "n"
+        elseif kind == "ownQueen" then
+            ok = piece and Chess.colourOf(piece) == colour
+                and Chess.typeOf(piece) == "q"
+        elseif kind == "enemyKnight" then
+            ok = piece and Chess.colourOf(piece) == foe
+                and Chess.typeOf(piece) == "n"
         elseif kind == "emptyHome" then
             ok = piece == nil and onHomeRanks(colour, sq)
         elseif kind == "ownPawnHigh" then
@@ -844,6 +858,13 @@ function Cards.targetSquares(m, colour, kind)
         elseif kind == "emptyNext" then
             -- Any empty square; apply() checks it is next to the first pick.
             ok = piece == nil
+        end
+        -- A warded enemy piece cannot be picked by a card.
+        if ok and piece and Chess.colourOf(piece) == foe
+            and m.effects and m.effects[foe]
+            and m.effects[foe].warded
+            and (m.effects[foe].warded[sq] or 0) > 0 then
+            ok = false
         end
         if ok then out[#out + 1] = sq end
     end

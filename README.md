@@ -109,7 +109,7 @@ Peek opens the other hand for three turns. While the bot hand is open, the
 side panel shows the bot cards below your hand. The side panel also shows the
 active effects for both sides, the material lead and the last card played.
 
-Open the CARD CODEX screen on the title screen to read all 53 cards.
+Open the CARD CODEX screen on the title screen to read all 93 cards.
 
 ---
 
@@ -191,7 +191,7 @@ The profile screen shows all of it.
 - SETTINGS: sound volume, music volume, card animation, move dots, board
   letters, auto-save and fast bot moves. Five board themes.
 - ACHIEVEMENTS: all 24 goals with a tick when done.
-- CARD CODEX: every card, its tier and its text, three pages.
+- CARD CODEX: every card, its tier and its text, five pages.
 - HOW TO PLAY: four short pages about the rules and the controls.
 - LAST GAME: the replay after a game, with PGN export.
 
@@ -231,6 +231,7 @@ src/ui/screens.lua       profile, settings, achievements, codex, campaign,
 src/ui/app.lua           screen router, input, bot turns, results
 test/run_chess.lua       chess rules tests
 test/run_cards.lua       card, match and bot tests (121 tests)
+test/run_cards_more.lua  tests for the 40 extra cards (54 tests)
 test/train_bot.lua       self-play training for the bot weights
 test/train_selfplay.lua  5000-game self-play training and mistake audit
 test/run_core.lua        profile, settings, achievement, replay, campaign,
