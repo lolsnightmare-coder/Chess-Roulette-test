@@ -52,7 +52,7 @@ end
 ok("all 40 new cards are ready", allThere)
 ok("the new pack has 10 tier 1 abilities",
     counts.ability[1] >= 10, counts.ability[1])
-ok("the new pack has 6 tier 1 curses",
+ok("the codex has at least 10 tier 1 curses",
     counts.curse[1] >= 10, counts.curse[1])
 
 -- Tier 1 abilities ----------------------------------------------------------
@@ -125,7 +125,10 @@ m.lost.w = {{piece = "wr", sq = sq("h1")}}
 moved, err = Match.useCard(m, 1, {sq("a2")})
 ok("eject trades a pawn for the lost piece",
     moved and moved.chess.board[sq("a2")] == "wr"
-    and moved.chess.board[sq("e2")] == nil and #moved.lost.w == 1, err)
+    and moved.chess.board[sq("e2")] == nil and #moved.lost.w == 1
+    and moved.lost.w[1].piece == "wp" and moved.lost.w[1].sq == sq("e2"), err)
+ok("eject does not leave the restored piece in the lost list",
+    moved and moved.lost.w[1].piece ~= "wr")
 
 -- Tier 1 curses -------------------------------------------------------------
 local function onlyKind(moved, colour, kind)
@@ -362,12 +365,20 @@ for _, c in ipairs(moved and moved.queue or {}) do
 end
 ok("greed gives the enemy two draws", moved and freeBlack == 2, err)
 
-m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1",
-    {w = {"lockout", "swap", "trade"}, b = {}})
-math.randomseed(2)
-moved, err = Match.useCard(m, 1, {})
-ok("lockout silences and takes a card",
-    moved and moved.effects.w.silence == 1 and #moved.hands.w == 1, err)
+for seed = 1, 8 do
+    for index = 1, 3 do
+        local hand = {"swap", "trade"}
+        table.insert(hand, index, "lockout")
+        m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = hand, b = {}})
+        math.randomseed(seed)
+        moved, err = Match.useCard(m, index, {})
+        local left = moved and moved.hands.w or {}
+        ok("lockout silences and removes Lockout plus one card (index "
+            .. index .. ", seed " .. seed .. ")",
+            moved and moved.effects.w.silence == 1 and #left == 1
+            and left[1] ~= "lockout", left[1])
+    end
+end
 
 m = matchWith("4k3/8/8/8/8/8/8/R3K2R w - - 0 1", {w = {"stone_king"}, b = {}})
 moved, err = Match.useCard(m, 1, {})

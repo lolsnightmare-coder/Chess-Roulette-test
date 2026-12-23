@@ -60,16 +60,9 @@ function Match.handCap(m, colour)
     return math.max(1, Match.MAX_HAND - (m.effects[colour].lostSlot or 0))
 end
 
--- Undo snapshots are kept one level deep. A full copy of the prior stack
--- would double in size on every move and fill up memory in a long game.
+-- A new match state with its own tables, so a change cannot touch the old one.
 function Match.copy(m)
-    local prior, history = m.prior, m.history
-    m.prior, m.history = nil, nil
-    local copy = deepCopy(m)
-    m.prior, m.history = prior, history
-    copy.prior = {}
-    copy.history = {}
-    return copy
+    return deepCopy(m)
 end
 
 function Match.new(opts)
@@ -81,8 +74,6 @@ function Match.new(opts)
         lost = {w = {}, b = {}},   -- pieces of that colour that were taken
         lastMoved = {},
         lastMove = nil,
-        history = {},   -- stack of prior boards for Rewind/save-free undo
-        prior = {},     -- full prior match snapshots for Rewind fallback
         lastCard = nil,
         lastCardBy = nil,
         pending = nil,             -- the open draw: {colour=, cards={ids}}
@@ -212,6 +203,12 @@ function Match.moveAllowed(m, move)
     local mine = m.effects[colour]
     local foe = m.effects[Chess.other(colour)]
 
+    -- A Spy move may not take the mover's own king.
+    if move.spy and move.capture
+        and Chess.colourOf(move.capture) == m.chess.turn
+        and Chess.typeOf(move.capture) == "k" then
+        return false
+    end
     if mine.frozen[move.from] and mine.frozen[move.from] > 0 then
         return false
     end
@@ -371,11 +368,21 @@ function Match.playMove(m, from, to, promo)
 
     local colour = m.chess.turn
     local n = Match.copy(m)
-    n.prior[#n.prior + 1] = Match.copy(m)
     n.chess = Chess.applyMove(n.chess, chosen)
     if chosen.capture then
-        n.lost[Chess.other(colour)][#n.lost[Chess.other(colour)] + 1] =
-            {piece = chosen.capture, sq = chosen.to}
+        local lostSq = chosen.to
+        if chosen.flag == "ep" then
+            lostSq = Chess.sqIndex(Chess.fileOf(chosen.to),
+                Chess.rankOf(chosen.from))
+        end
+        -- A Spy move uses an enemy piece, so the lost list follows the
+        -- colour of the piece that was taken, not the side that moved.
+        local victimColour = Chess.colourOf(chosen.capture)
+        n.lost[victimColour][#n.lost[victimColour] + 1] =
+            {piece = chosen.capture, sq = lostSq}
+        if n.lastMoved[victimColour] == lostSq then
+            n.lastMoved[victimColour] = nil
+        end
     end
     if chosen.spy then n.effects[colour].spy = nil end
     -- Spy ends if the enemy moves or loses the spied piece.
@@ -392,6 +399,20 @@ function Match.playMove(m, from, to, promo)
         promo = chosen.promo,
     }
     n.message = nil
+    return Match.finishTurn(n, colour, true)
+end
+
+-- Pass the turn when the side to move has no legal move. The pass counts as
+-- a turn for timers and move curses, so a freeze can wear off.
+function Match.passTurn(m)
+    if m.chess.winner then return nil, "The game is over." end
+    if m.pending then return nil, "Pick a card first." end
+    local colour = m.chess.turn
+    if #Match.legalMoves(m) > 0 then return nil, "There is a legal move." end
+    local n = Match.copy(m)
+    n.chess.turn = Chess.other(colour)
+    n.lastMove = nil
+    n.message = "No legal move. Pass."
     return Match.finishTurn(n, colour, true)
 end
 
@@ -418,13 +439,26 @@ function Match.useCard(m, index, squares)
     end
 
     local n = Match.copy(m)
-    n.prior[#n.prior + 1] = Match.copy(m)
+    -- Remove the used card first, so cards that change the hand (Tax,
+    -- Lockout, Switch, Copycat) see the hand that is left.
+    table.remove(n.hands[colour], index)
     ok, why = Cards.checkTargets(n, colour, card, squares or {})
     if not ok then return nil, why end
     ok, why = card.apply(n, colour, squares or {})
     if not ok then return nil, why end
 
-    table.remove(n.hands[colour], index)
+    -- A card is not a chess move. There is no en passant chance on the next
+    -- move, and castling rights must follow the pieces on the board.
+    n.chess.ep = nil
+    local board = n.chess.board
+    local c = n.chess.castling
+    if board[Chess.sqIndex(5, 1)] ~= "wk" then c.wk, c.wq = false, false end
+    if board[Chess.sqIndex(8, 1)] ~= "wr" then c.wk = false end
+    if board[Chess.sqIndex(1, 1)] ~= "wr" then c.wq = false end
+    if board[Chess.sqIndex(5, 8)] ~= "bk" then c.bk, c.bq = false, false end
+    if board[Chess.sqIndex(8, 8)] ~= "br" then c.bk = false end
+    if board[Chess.sqIndex(1, 8)] ~= "br" then c.bq = false end
+
     n.lastCard, n.lastCardBy = id, colour
     n.message = card.name
     if card.free then return n end
@@ -511,8 +545,6 @@ function Match.fromData(data)
     end
     m.seed = data.seed
     m.randState = data.randState
-    m.prior = {}
-    m.history = {}
     return m
 end
 

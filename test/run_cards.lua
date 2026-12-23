@@ -487,13 +487,118 @@ moved, err = Match.useCard(m, 1, {})
 ok("rewind undoes castling", moved and moved.chess.board[sq("e1")] == "wk"
     and moved.chess.board[sq("h1")] == "wr" and moved.chess.board[sq("g1")] == nil, err)
 
--- Tax loses the Tax card plus one other card, not two others.
-for seed = 1, 4 do
-    m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = {"tax", "swap", "trade"}, b = {}})
-    math.randomseed(seed)
-    moved = Match.useCard(m, 1, {})
-    ok("tax keeps one other card (seed " .. seed .. ")", moved and #moved.hands.w == 1)
+-- Tax loses the used Tax card plus one other card, from any hand slot.
+for seed = 1, 8 do
+    for index = 1, 3 do
+        local hand = {"swap", "trade"}
+        table.insert(hand, index, "tax")
+        m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = hand, b = {}})
+        math.randomseed(seed)
+        moved = Match.useCard(m, index, {})
+        local left = moved and moved.hands.w or {}
+        ok("tax removes the Tax card and one other (index " .. index
+            .. ", seed " .. seed .. ")",
+            moved and #left == 1 and left[1] ~= "tax", left[1])
+    end
 end
+
+-- Crossed Wires refuses when the last moved piece was captured.
+m = matchWith("4k3/8/8/4n3/8/8/8/4K3 w - - 0 1", {w = {"crossed_wires"}, b = {}})
+m.lastMoved.w = sq("e5")
+moved, err = Match.useCard(m, 1, {})
+ok("crossed wires refuses an enemy piece on the last square",
+    moved == nil and err ~= nil, err)
+m = matchWith("4k3/8/3n4/8/4R3/8/8/4K3 b - - 0 1", {w = {}, b = {}})
+m.lastMoved.w = sq("e4")
+moved, err = Match.playMove(m, sq("d6"), sq("e4"))
+ok("a capture clears the last moved square of the taken side",
+    moved and moved.lastMoved.w == nil and #moved.lost.w == 1, err)
+
+-- En passant records the square of the taken pawn, and Rewind clears it.
+m = matchWith("4k3/3p4/8/4P3/8/8/8/4K3 w - - 0 1", {w = {}, b = {"rewind"}})
+m.chess.turn = "b"
+m = Match.playMove(m, sq("d7"), sq("d5"))
+m = Match.playMove(m, sq("e5"), sq("d6"))
+ok("en passant records the pawn square", m ~= nil and #m.lost.b == 1
+    and m.lost.b[1].piece == "bp" and m.lost.b[1].sq == sq("d5"),
+    m and m.lost.b[1] and Chess.squareName(m.lost.b[1].sq))
+moved, err = Match.useCard(m, 1, {})
+ok("rewind after en passant clears the lost list",
+    moved and moved.chess.board[sq("d5")] == "bp"
+    and moved.chess.board[sq("e5")] == "wp"
+    and moved.chess.board[sq("d6")] == nil and #moved.lost.b == 0, err)
+
+-- A Spy move that takes the mover's own piece records it in the mover's list.
+m = matchWith("4k3/8/8/4r3/4P3/8/8/4K3 w - - 0 1", {w = {"spy"}, b = {}})
+moved = Match.useCard(m, 1, {sq("e5")})
+moved = Match.playMove(moved, sq("e5"), sq("e4"))
+ok("spy capture goes to the mover's lost list",
+    moved and #moved.lost.w == 1 and moved.lost.w[1].piece == "wp"
+    and #moved.lost.b == 0)
+m = matchWith("k7/8/8/4r3/4K3/8/8/8 w - - 0 1", {w = {"spy"}, b = {}})
+moved = Match.useCard(m, 1, {sq("e5")})
+local spyBad, spyWhy = Match.playMove(moved, sq("e5"), sq("e4"))
+ok("spy cannot take the mover's own king", spyBad == nil and spyWhy ~= nil, spyWhy)
+
+-- Card moves promote a pawn on its far rank.
+m = matchWith("k7/8/4P3/8/8/8/8/4K3 w - - 0 1", {w = {"double_step"}, b = {}})
+moved, err = Match.useCard(m, 1, {sq("e6"), sq("e7"), sq("e8")})
+ok("double step promotes on the last rank",
+    moved and moved.chess.board[sq("e8")] == "wq", err)
+m = matchWith("7k/3P4/8/8/8/8/3p4/7K w - - 0 1", {w = {"mirror"}, b = {}})
+m.lastMove = {from = sq("d2"), to = sq("d1"), piece = "bp",
+    colour = "b", promo = "q"}
+moved, err = Match.useCard(m, 1, {})
+ok("mirror promotes on the last rank",
+    moved and moved.chess.board[sq("d8")] == "wq", err)
+m = matchWith("7k/4P3/8/8/8/8/8/7K w - - 0 1", {w = {"push"}, b = {}})
+moved, err = Match.useCard(m, 1, {sq("e7"), sq("e8")})
+ok("push promotes on the last rank",
+    moved and moved.chess.board[sq("e8")] == "wq", err)
+m = matchWith("7k/8/4P3/8/8/8/8/7K w - - 0 1", {w = {"rally"}, b = {}})
+moved, err = Match.useCard(m, 1, {sq("e6"), sq("e8")})
+ok("rally promotes on the last rank",
+    moved and moved.chess.board[sq("e8")] == "wq", err)
+
+-- A card clears en passant and stale castling rights.
+m = matchWith("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", {w = {"cleanse"}, b = {}})
+moved, err = Match.useCard(m, 1, {})
+ok("a card clears the en passant square", moved and moved.chess.ep == nil, err)
+m = matchWith("4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1", {w = {"bait"}, b = {}})
+moved, err = Match.useCard(m, 1, {sq("a1")})
+ok("a card that moves the king clears castling rights",
+    moved and not moved.chess.castling.wk and not moved.chess.castling.wq, err)
+
+-- A side with no legal move can pass, and the pass ticks its timers.
+m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = {"stasis"}, b = {}})
+moved = Match.useCard(m, 1, {})
+ok("stasis leaves the enemy with no legal move",
+    moved and #Match.legalMoves(moved) == 0)
+ok("the bot has nothing to do under stasis", moved and Bot.act(moved, "b", 1200) == nil)
+local passed, passErr = Match.passTurn(moved)
+ok("a side with no legal move can pass",
+    passed and passed.chess.turn == "w", passErr)
+ok("the pass ticks the stasis timer",
+    passed and passed.effects.b.frozen[sq("e8")] == 1,
+    passed and passed.effects.b.frozen[sq("e8")])
+local afterWhite = Match.playMove(passed, sq("e2"), sq("e4"))
+ok("the frozen side still has no move one turn later",
+    afterWhite and #Match.legalMoves(afterWhite) == 0)
+local passed2, passErr2 = Match.passTurn(afterWhite)
+ok("a second pass ends the freeze",
+    passed2 and next(passed2.effects.b.frozen) == nil, passErr2)
+local afterWhite2 = Match.playMove(passed2, sq("e4"), sq("e5"))
+ok("the frozen side can move again",
+    afterWhite2 and #Match.legalMoves(afterWhite2) > 0)
+m = matchWith("4k3/8/8/8/8/8/8/4K3 w - - 0 1", {w = {}, b = {}})
+m.effects.w.pawnOnly = true
+ok("a curse with no legal move leaves zero moves", #Match.legalMoves(m) == 0)
+local freePass, freeErr = Match.passTurn(m)
+ok("the pass clears the move curse",
+    freePass and freePass.chess.turn == "b"
+    and freePass.effects.w.pawnOnly == false, freeErr)
+m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = {}, b = {}})
+ok("there is no pass while a legal move exists", Match.passTurn(m) == nil)
 
 -- Spy clears when the enemy moves the spied piece.
 m = matchWith("4k3/8/8/4r3/8/8/8/4K2R w - - 0 1", {w = {"spy"}, b = {}})
@@ -567,17 +672,9 @@ ok("the bot does not teleport on move 1", actState ~= nil
     and actState.chess.board[sq("d8")] == "bq"
     and actState.chess.board[sq("d2")] == nil)
 
--- A 20-move game keeps the undo snapshots small.
+-- A match state keeps no undo snapshots.
 m = Match.new({cards = false})
-for i = 1, 20 do
-    if m.chess.winner then break end
-    local legal = Match.legalMoves(m)
-    if #legal == 0 then break end
-    m = Match.playMove(m, legal[1].from, legal[1].to, legal[1].promo)
-    if not m then break end
-end
-ok("a long game keeps a small undo stack", m ~= nil and #m.prior <= 1,
-    m and #m.prior)
+ok("a match state keeps no undo stack", m.prior == nil and m.history == nil)
 
 -- Stockfish-style evaluation and search --------------------------------
 

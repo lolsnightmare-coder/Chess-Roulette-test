@@ -36,6 +36,19 @@ local function pawnDir(colour)
     return colour == "w" and 1 or -1
 end
 
+-- Put a piece on a square. A pawn that reaches its far rank becomes a queen.
+local function place(board, sq, piece)
+    if piece and Chess.typeOf(piece) == "p" then
+        local rank = Chess.rankOf(sq)
+        if (Chess.colourOf(piece) == "w" and rank == 8)
+            or (Chess.colourOf(piece) == "b" and rank == 1) then
+            piece = Chess.colourOf(piece) .. "q"
+        end
+    end
+    board[sq] = piece
+    return piece
+end
+
 local list = {
     -- Tier 1 abilities
     {
@@ -48,8 +61,9 @@ local list = {
                 or Chess.fileOf(to) ~= Chess.fileOf(from) then
                 return false, "Pick the square in front of the pawn."
             end
-            m.chess.board[to] = m.chess.board[from]
+            local piece = m.chess.board[from]
             m.chess.board[from] = nil
+            place(m.chess.board, to, piece)
             return true
         end,
     },
@@ -93,8 +107,9 @@ local list = {
         desc = "Move one of your knights to any empty square.",
         targets = {"ownKnight", "empty"},
         apply = function(m, colour, sqs)
-            m.chess.board[sqs[2]] = m.chess.board[sqs[1]]
+            local piece = m.chess.board[sqs[1]]
             m.chess.board[sqs[1]] = nil
+            place(m.chess.board, sqs[2], piece)
             return true
         end,
     },
@@ -124,8 +139,9 @@ local list = {
             if m.chess.board[skip] then
                 return false, "The square in front of the pawn must be empty."
             end
-            m.chess.board[to] = m.chess.board[from]
+            local piece = m.chess.board[from]
             m.chess.board[from] = nil
+            place(m.chess.board, to, piece)
             return true
         end,
     },
@@ -134,8 +150,9 @@ local list = {
         desc = "Move one of your pieces to an empty home square.",
         targets = {"ownNonKing", "emptyHome"},
         apply = function(m, colour, sqs)
-            m.chess.board[sqs[2]] = m.chess.board[sqs[1]]
+            local piece = m.chess.board[sqs[1]]
             m.chess.board[sqs[1]] = nil
+            place(m.chess.board, sqs[2], piece)
             return true
         end,
     },
@@ -165,11 +182,12 @@ local list = {
             local pawns = squaresOf(m, colour, "p")
             if #pawns == 0 then return false, "You have no pawn to drop." end
             local pawnSq = pawns[1]
-            table.insert(m.lost[colour],
-                {piece = m.chess.board[pawnSq], sq = pawnSq})
-            m.chess.board[pawnSq] = nil
+            -- Take the restored piece off the lost list first, then record
+            -- the dropped pawn as the new last lost piece.
             table.remove(lost)
-            m.chess.board[sqs[1]] = last.piece
+            m.chess.board[pawnSq] = nil
+            table.insert(lost, {piece = colour .. "p", sq = pawnSq})
+            place(m.chess.board, sqs[1], last.piece)
             return true
         end,
     },
@@ -266,14 +284,14 @@ local list = {
             scratch.turn = colour
             local move = Chess.findMove(scratch, from, to, last.promo)
             if not move then return false, "The mirrored move is not legal." end
+            m.chess.board[from] = nil
             if move.capture and Chess.typeOf(move.capture) == "k" then
                 m.chess.winner = colour
                 m.chess.board[to] = piece
-                m.chess.board[from] = nil
                 return true
             end
-            m.chess.board[to] = piece
-            m.chess.board[from] = nil
+            if move.promo then piece = colour .. move.promo end
+            place(m.chess.board, to, piece)
             if move.capture then
                 table.insert(m.lost[other(colour)],
                     {piece = move.capture, sq = to})
@@ -288,18 +306,12 @@ local list = {
         apply = function(m, colour, sqs)
             local foe = other(colour)
             local mine, theirs = m.hands[colour], m.hands[foe]
-            local self = nil
-            for k, id in ipairs(mine) do
-                if id == "switcheroo" then self = k break end
-            end
-            if #mine < 2 or not self then
+            -- Match.useCard removed the used Switch card before this runs.
+            if #mine < 1 then
                 return false, "You need another card to swap."
             end
             if #theirs == 0 then return false, "The enemy hand is empty." end
-            -- Pick one of your other cards. The used card stays in place for
-            -- Match.useCard to remove after this runs.
-            local i = math.random(#mine - 1)
-            if self and i >= self then i = i + 1 end
+            local i = math.random(#mine)
             local j = math.random(#theirs)
             mine[i], theirs[j] = theirs[j], mine[i]
             return true
@@ -351,8 +363,9 @@ local list = {
         desc = "Move your queen to any empty square.",
         targets = {"ownQueen", "empty"},
         apply = function(m, colour, sqs)
-            m.chess.board[sqs[2]] = m.chess.board[sqs[1]]
+            local piece = m.chess.board[sqs[1]]
             m.chess.board[sqs[1]] = nil
+            place(m.chess.board, sqs[2], piece)
             return true
         end,
     },
@@ -450,7 +463,7 @@ local list = {
             for _, sq in ipairs(sqs) do
                 local last = lost[#lost]
                 if not last then break end
-                m.chess.board[sq] = last.piece
+                place(m.chess.board, sq, last.piece)
                 table.remove(lost)
             end
             return true
@@ -499,7 +512,8 @@ local list = {
             local foe = other(colour)
             local theirs = m.hands[foe]
             if #theirs == 0 then return false, "The enemy hand is empty." end
-            if #m.hands[colour] >= 3 then
+            local cap = math.max(1, 3 - (m.effects[colour].lostSlot or 0))
+            if #m.hands[colour] >= cap then
                 return false, "Your hand is full."
             end
             local idx = math.random(#theirs)
@@ -550,13 +564,11 @@ local list = {
         desc = "Curse yourself: you are silent for 2 turns and lose a card.",
         targets = {},
         apply = function(m, colour, sqs)
+            -- Match.useCard removed the used Lockout card before this runs.
             local hand = m.hands[colour]
-            if #hand <= 1 then return false, "You have no other card to lose." end
+            if #hand < 1 then return false, "You have no other card to lose." end
             m.effects[colour].silence = 2
-            local idx = math.random(#hand)
-            if hand[idx] == "lockout" and idx ~= 1 then idx = 1 end
-            if hand[idx] == "lockout" then idx = #hand end
-            table.remove(hand, idx)
+            table.remove(hand, math.random(#hand))
             return true
         end,
     },
