@@ -40,23 +40,12 @@ function Bot.levelFor(elo)
     return best
 end
 
--- Some players run the game without LuaJIT. A deep search there takes
--- seconds. Keep the search short when LuaJIT is absent.
-local FAST = jit ~= nil
-
 function Bot.depthFor(level)
-    -- The transposition table and the king-attack check make extra plies
-    -- cheap. Strong levels look up to five plies deep, so the new bot beats
-    -- the old bot that looked four plies deep at most, and stays fast. Weak
-    -- levels score every legal move with a full window, so they look one ply
-    -- deeper and stay fast.
-    if FAST then
-        if (level.choices or 1) > 1 or (level.window or 0) > 0 then
-            return level.depth + 1
-        end
-        return math.min(level.depth + 4, 5)
-    end
-    return math.min(level.depth, 3)
+    -- Each level searches one ply deeper than its base depth, so every
+    -- level keeps its own search depth. Weak levels score every legal move
+    -- with a full window, so they stay fast at the same depth. The node
+    -- limit keeps a deep search bounded on plain Lua.
+    return (level.depth or 1) + 1
 end
 
 -- Training weights. test/train_bot.lua changes these to tune the bot.
@@ -507,44 +496,40 @@ end
 -- Search -----------------------------------------------------------------
 Bot.QDEPTH = 7
 
--- Transposition table. LuaJIT has the bit library. Plain Lua 5.1 may not,
--- so the table turns itself off there and the search still works.
-local HAS_BIT, bit = pcall(require, "bit")
-local USE_TT = HAS_BIT
+-- Transposition table with a plain-Lua position key. No bit library is
+-- used. The key is two 26-bit sums packed into one exact Lua number.
 local TT_SIZE = 16384
+local HASH_MOD = 67108864 -- 2^26
 local PIECE_ID = {
     wp = 1, wn = 2, wb = 3, wr = 4, wq = 5, wk = 6,
     bp = 7, bn = 8, bb = 9, br = 10, bq = 11, bk = 12,
 }
 local Z1, Z2, CASTLE1, CASTLE2, EP1, EP2 = {}, {}, {}, {}, {}, {}
 local TURN1, TURN2 = 0, 0
-if USE_TT then
+do
     local state = 2463534242
-    local function rand32()
-        local x = state
-        x = bit.bxor(x, bit.lshift(x, 13))
-        x = bit.bxor(x, bit.rshift(x, 17))
-        x = bit.bxor(x, bit.lshift(x, 5))
-        state = x
-        return x
+    local function nextRand()
+        state = (state * 48271) % 2147483647
+        return state
+    end
+    local function z()
+        return nextRand() % HASH_MOD
     end
     for i = 1, 12 * 64 do
-        Z1[i] = rand32()
-        Z2[i] = rand32()
+        Z1[i] = z()
+        Z2[i] = z()
     end
     for i = 1, 16 do
-        CASTLE1[i] = rand32()
-        CASTLE2[i] = rand32()
+        CASTLE1[i] = z()
+        CASTLE2[i] = z()
     end
     for i = 1, 64 do
-        EP1[i] = rand32()
-        EP2[i] = rand32()
+        EP1[i] = z()
+        EP2[i] = z()
     end
-    TURN1, TURN2 = rand32(), rand32()
+    TURN1, TURN2 = z(), z()
 end
 
--- A 53-bit key: exact in a Lua number. The low 21 bits come from a second
--- hash, so two different positions almost never share a key.
 local function positionHash(s)
     local h1, h2 = 0, 0
     local board = s.board
@@ -554,30 +539,29 @@ local function positionHash(s)
             local id = PIECE_ID[piece]
             if id then
                 local k = (id - 1) * 64 + sq
-                h1 = bit.bxor(h1, Z1[k])
-                h2 = bit.bxor(h2, Z2[k])
+                h1 = (h1 + Z1[k]) % HASH_MOD
+                h2 = (h2 + Z2[k]) % HASH_MOD
             end
         end
     end
     if s.turn == "b" then
-        h1 = bit.bxor(h1, TURN1)
-        h2 = bit.bxor(h2, TURN2)
+        h1 = (h1 + TURN1) % HASH_MOD
+        h2 = (h2 + TURN2) % HASH_MOD
     end
     local c = s.castling
     if c then
         local mask = (c.wk and 1 or 0) + (c.wq and 2 or 0)
             + (c.bk and 4 or 0) + (c.bq and 8 or 0)
         if mask > 0 then
-            h1 = bit.bxor(h1, CASTLE1[mask])
-            h2 = bit.bxor(h2, CASTLE2[mask])
+            h1 = (h1 + CASTLE1[mask]) % HASH_MOD
+            h2 = (h2 + CASTLE2[mask]) % HASH_MOD
         end
     end
     if s.ep then
-        h1 = bit.bxor(h1, EP1[s.ep])
-        h2 = bit.bxor(h2, EP2[s.ep])
+        h1 = (h1 + EP1[s.ep]) % HASH_MOD
+        h2 = (h2 + EP2[s.ep]) % HASH_MOD
     end
-    if h1 < 0 then h1 = h1 + 4294967296 end
-    return h1 * 2097152 + bit.band(h2, 2097151)
+    return h1 * HASH_MOD + h2
 end
 
 -- King attacks ---------------------------------------------------------
@@ -670,7 +654,10 @@ local function activeEffects(effects)
     for _, colour in ipairs({"w", "b"}) do
         local e = effects[colour]
         if e and ((e.kingSafe or 0) > 0 or (e.narrow or 0) > 0
+            or (e.pawnTurns or 0) > 0
             or e.pawnOnly or e.noCapture or e.samePiece
+            or e.knightOnly or e.kingOnly or e.noPawn or e.lightOnly
+            or e.noKnight or e.homeOnly
             or e.noBishop or e.noRook or e.noQueen or e.mustCapture
             or next(e.frozen or {}) or next(e.shielded or {})
             or next(e.typeSafe or {}) or next(e.frozenType or {})) then
@@ -686,7 +673,7 @@ local function newCtx(limit, effects, hands, viewer)
     local ctx = {
         killer1 = {}, killer2 = {}, history = {}, nullPly = -1,
         nodes = 0, maxNodes = limit or Bot.MAX_NODES or 400000,
-        aborted = false, tt = USE_TT and {} or nil, ext = 0,
+        aborted = false, tt = {}, ext = 0,
         effects = effects, restrict = activeEffects(effects), hands = hands,
     }
     if effects or hands then
@@ -734,7 +721,6 @@ local function allowedInSearch(ctx, colour, move)
     local foe = effects[Chess.other(colour)]
     if mine then
         if mine.frozen and (mine.frozen[move.from] or 0) > 0 then return false end
-        if mine.pawnOnly and KIND_OF[move.piece] ~= "p" then return false end
         if mine.samePiece and move.from ~= mine.samePiece then return false end
         if mine.narrow and mine.narrow > 0 then
             local file = FILE[move.to]
@@ -743,11 +729,27 @@ local function allowedInSearch(ctx, colour, move)
         if move.capture and mine.noCapture then return false end
         if not move.capture and mine.mustCapture then return false end
         local kind = KIND_OF[move.piece]
+        if mine.pawnOnly and kind ~= "p" then return false end
+        if mine.pawnTurns and mine.pawnTurns > 0 and kind ~= "p" then
+            return false
+        end
+        if mine.knightOnly and kind ~= "n" then return false end
+        if mine.kingOnly and kind ~= "k" then return false end
+        if mine.noPawn and kind == "p" then return false end
+        if mine.lightOnly and kind ~= "p" and kind ~= "n" and kind ~= "b" then
+            return false
+        end
+        if mine.noKnight and kind == "n" then return false end
         if mine.noBishop and kind == "b" then return false end
         if mine.noRook and kind == "r" then return false end
         if mine.noQueen and kind == "q" then return false end
         if mine.frozenType and (mine.frozenType[kind] or 0) > 0 then
             return false
+        end
+        if mine.homeOnly then
+            local rank = RANK[move.to]
+            if colour == "w" and rank > 4 then return false end
+            if colour == "b" and rank < 5 then return false end
         end
     end
     if foe and move.capture then

@@ -10,6 +10,7 @@ local Puzzles = require("src.puzzles")
 local Achievements = require("src.achievements")
 local Profile = require("src.profile")
 local Chess = require("src.chess")
+local Match = require("src.match")
 
 local pass, fail = 0, 0
 
@@ -28,12 +29,45 @@ ok("there are seven bot levels", #Bot.LEVELS == 7, #Bot.LEVELS)
 ok("the 2400 level exists", Bot.levelFor(2400).elo == 2400)
 ok("the 2800 level exists", Bot.levelFor(2800).elo == 2800)
 ok("the 2800 level searches deeper than 2400",
-    Bot.levelFor(2800).depth > Bot.levelFor(2400).depth)
+    Bot.depthFor(Bot.levelFor(2800)) > Bot.depthFor(Bot.levelFor(2400)))
+ok("the 2400 level searches deeper than 2000",
+    Bot.depthFor(Bot.levelFor(2400)) > Bot.depthFor(Bot.levelFor(2000)))
+ok("the 2000 level searches deeper than 1600",
+    Bot.depthFor(Bot.levelFor(2000)) > Bot.depthFor(Bot.levelFor(1600)))
+ok("the 1600 level searches deeper than 1200",
+    Bot.depthFor(Bot.levelFor(1600)) > Bot.depthFor(Bot.levelFor(1200)))
 ok("a 2800 bot plays a legal move", (function()
     local board = Chess.new()
     local mv = Bot.chooseMove(board, "w", Chess.moves(board), 1200)
     return mv ~= nil
 end)())
+
+-- The search obeys every curse flag that limits moves.
+local function curseScore(fen, flags)
+    local m = Match.new({cards = false, fen = fen})
+    for key, value in pairs(flags) do m.effects.b[key] = value end
+    return Bot.search(m.chess, "b", 2, -math.huge, math.huge, 0,
+        m.effects, m.hands)
+end
+local pawnFen = "7k/8/8/8/8/8/4p3/3K4 b - - 0 1"
+local knightFen = "7k/8/8/8/8/8/5n2/7K b - - 0 1"
+local rookFen = "7k/8/8/8/8/8/8/r6K b - - 0 1"
+ok("the search sees a king capture without a curse",
+    curseScore(pawnFen, {}) >= Bot.WIN / 2)
+ok("the search obeys noPawn",
+    curseScore(pawnFen, {noPawn = true}) < Bot.WIN / 2)
+ok("the search obeys pawnTurns",
+    curseScore(knightFen, {pawnTurns = 1}) < Bot.WIN / 2)
+ok("the search obeys knightOnly",
+    curseScore(pawnFen, {knightOnly = true}) < Bot.WIN / 2)
+ok("the search obeys kingOnly",
+    curseScore(pawnFen, {kingOnly = true}) < Bot.WIN / 2)
+ok("the search obeys homeOnly",
+    curseScore(pawnFen, {homeOnly = true}) < Bot.WIN / 2)
+ok("the search obeys noKnight",
+    curseScore(knightFen, {noKnight = true}) < Bot.WIN / 2)
+ok("the search obeys lightOnly",
+    curseScore(rookFen, {lightOnly = true}) < Bot.WIN / 2)
 
 -- Opening book ------------------------------------------------------------
 local good, bad = Openings.validate()
