@@ -15,14 +15,12 @@ local SPEED_FACTOR = {2, 1, 0.5, 0}
 
 Settings.defaults = {
     volume = 0.7,
-    music = 0.4,
     theme = 1,          -- index into Settings.THEMES
     style = 1,          -- index into Settings.STYLES
     speed = 2,          -- index into Settings.SPEEDS
     animations = true,
     showHints = true,
     showCoords = true,
-    autoSave = true,
     fastBot = false,
     soundOn = true,
     clickSounds = true,
@@ -43,7 +41,7 @@ function Settings.set(s, key, value)
     if Settings.defaults[key] == nil then
         return false, "There is no setting called " .. tostring(key) .. "."
     end
-    if key == "volume" or key == "music" then
+    if key == "volume" then
         if not isNumber(value) then return false, "The volume must be a number." end
         if value < 0 or value > 1 then return false, "The volume must be 0 to 1." end
     elseif key == "theme" then
@@ -62,8 +60,7 @@ function Settings.set(s, key, value)
             return false, "There is no speed " .. tostring(value) .. "."
         end
     elseif key == "animations" or key == "showHints" or key == "showCoords"
-        or key == "autoSave" or key == "fastBot" or key == "soundOn"
-        or key == "clickSounds" then
+        or key == "fastBot" or key == "soundOn" or key == "clickSounds" then
         if type(value) ~= "boolean" then
             return false, "This setting must be true or false."
         end

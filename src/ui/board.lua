@@ -62,7 +62,7 @@ function Board.draw(chess, selected, marks, themeIndex, showCoords, slide, style
         for file = 1, 8 do
             local x = Board.ox + (file - 1) * Board.size
             local y = Board.oy + (8 - rank) * Board.size
-            local darkSquare = (file + rank) % 2 == 1
+            local darkSquare = (file + rank) % 2 == 0
             local base = darkSquare and palette.dark or palette.light
             love.graphics.setColor(base)
             love.graphics.rectangle("fill", x, y, Board.size, Board.size)

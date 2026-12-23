@@ -147,9 +147,6 @@ function Screens.settings(s)
     settingsRow("volume", "Sound volume", y,
         string.format("%d%%", math.floor(s.volume * 100 + 0.5)))
     y = y + step
-    settingsRow("music", "Music volume", y,
-        string.format("%d%%", math.floor(s.music * 100 + 0.5)))
-    y = y + step
     settingsRow("soundOn", "All sounds", y,
         s.soundOn and "ON" or "OFF", s.soundOn)
     y = y + step
@@ -164,9 +161,6 @@ function Screens.settings(s)
     y = y + step
     settingsRow("showCoords", "Show board letters", y,
         s.showCoords and "ON" or "OFF", s.showCoords)
-    y = y + step
-    settingsRow("autoSave", "Save profile at once", y,
-        s.autoSave and "ON" or "OFF", s.autoSave)
     y = y + step
     settingsRow("fastBot", "Fast bot moves", y,
         s.fastBot and "ON" or "OFF", s.fastBot)
@@ -216,10 +210,10 @@ function Screens.achievements(p, page)
         Widgets.tiny(def.desc, x + 10, y + 21, colW - 20,
             done and Theme.dim or Theme.faint)
     end
-    add("achpage", page - 1, 340, 724, 120, 44, "<", false)
+    add("achpage", -1, 340, 724, 120, 44, "<", false)
     Widgets.small("Page " .. page .. " of " .. maxPage, 480, 736, 100,
         Theme.dim, "center")
-    add("achpage", page + 1, 600, 724, 120, 44, ">", false)
+    add("achpage", 1, 600, 724, 120, 44, ">", false)
     add("back", nil, 24, 724, 120, 44, "BACK")
     return maxPage
 end
@@ -253,7 +247,7 @@ function Screens.codex(page, room)
 
     header("CARD CODEX",
         #Cards.all .. " cards. " .. Screens.CODEX_ROOMS[room].name .. ": "
-        .. total .. ". Tier 1 opens at move 6, tier 2 at 20, tier 3 at 32.")
+        .. total .. ". Tier 1 from move 1, tier 2 at 20, tier 3 at 32.")
 
     local first = (page - 1) * CODEX_PER_PAGE + 1
     local last = math.min(total, first + CODEX_PER_PAGE - 1)
@@ -282,10 +276,10 @@ function Screens.codex(page, room)
         add("coderoom", i, 150 + (i - 1) * 124, 676, 116, 36,
             roomDef.name, i == room)
     end
-    add("codepage", page - 1, 340, 724, 120, 44, "<", false)
+    add("codepage", -1, 340, 724, 120, 44, "<", false)
     Widgets.small("Page " .. page .. " of " .. maxPage, 480, 736, 100,
         Theme.dim, "center")
-    add("codepage", page + 1, 600, 724, 120, 44, ">", false)
+    add("codepage", 1, 600, 724, 120, 44, ">", false)
     add("back", nil, 24, 724, 120, 44, "BACK")
     return maxPage
 end
@@ -354,10 +348,10 @@ function Screens.campaign(p, page)
         add("stage", i, 840, y + 9, 96, 42, label, status == "open",
             status == "open" and "primary" or nil)
     end
-    add("campage", page - 1, 340, 724, 120, 44, "<", false)
+    add("campage", -1, 340, 724, 120, 44, "<", false)
     Widgets.small("Page " .. page .. " of " .. maxPage, 480, 736, 100,
         Theme.dim, "center")
-    add("campage", page + 1, 600, 724, 120, 44, ">", false)
+    add("campage", 1, 600, 724, 120, 44, ">", false)
     add("back", nil, 24, 724, 120, 44, "BACK")
     return maxPage
 end
@@ -390,10 +384,10 @@ function Screens.puzzles(p, page)
         add("puzzle", puzzle.id, 820, y + 13, 100, 42,
             solved and "AGAIN" or "PLAY", solved)
     end
-    add("puzpage", page - 1, 340, 724, 120, 44, "<", false)
+    add("puzpage", -1, 340, 724, 120, 44, "<", false)
     Widgets.small("Page " .. page .. " of " .. maxPage, 480, 736, 100,
         Theme.dim, "center")
-    add("puzpage", page + 1, 600, 724, 120, 44, ">", false)
+    add("puzpage", 1, 600, 724, 120, 44, ">", false)
     add("back", nil, 24, 724, 120, 44, "BACK")
     return maxPage
 end
@@ -419,9 +413,9 @@ Screens.TUTORIAL_PAGES = {
             "Each player has a hand of up to three cards.",
             "A card is an ability or a curse.",
             "",
-            "You draw every five full moves. The first draw",
-            "is free at move 10. A draw shows three cards,",
-            "and you keep one.",
+            "Both players get a free draw at the start.",
+            "After that you draw every five full moves.",
+            "A draw shows three cards, and you keep one.",
             "",
             "A card costs your turn, unless it says free.",
         },
@@ -431,7 +425,7 @@ Screens.TUTORIAL_PAGES = {
         lines = {
             "The clock is the move number.",
             "",
-            "Move 6: tier 1 cards can appear.",
+            "Move 1: tier 1 cards can appear.",
             "Move 20: tier 2 cards can appear.",
             "Move 32: tier 3 cards can appear.",
             "",
@@ -478,7 +472,7 @@ Screens.TUTORIAL_PAGES = {
         title = "Modes",
         lines = {
             "Bot game: pick a level from 600 to 2800.",
-            "Campaign: sixteen stages, each one harder.",
+            "Campaign: twenty-four stages, each one harder.",
             "Puzzles: take the king in one move.",
             "Daily: the same seed for every player today.",
             "Gauntlet: beat every bot level in one run.",
@@ -603,8 +597,8 @@ function Screens.tutorial(page)
         love.graphics.circle("fill", startX + (i - 1) * 22, 678, 5)
     end
 
-    add("tutorial", page - 1, 320, 724, 140, 44, "PREV")
-    add("tutorial", page + 1, 540, 724, 140, 44, "NEXT")
+    add("tutorial", -1, 320, 724, 140, 44, "PREV")
+    add("tutorial", 1, 540, 724, 140, 44, "NEXT")
     add("back", nil, 24, 724, 120, 44, "BACK")
 end
 
@@ -614,11 +608,15 @@ local function count(n, word)
     return n .. " " .. word .. "s"
 end
 
-function Screens.replay(r)
+local REPLAY_ROWS = 22
+local REPLAY_PER_PAGE = REPLAY_ROWS * 2
+
+function Screens.replay(r, page)
     begin()
+    page = page or 1
     local st = Replay.stats(r)
-    header("LAST GAME",
-        "Result " .. Replay.resultString(r) .. " - "
+    header("REPLAY", Replay.summary(r) .. " - Result "
+        .. Replay.resultString(r) .. " - "
         .. count(st.moves, "move") .. ", " .. count(st.cards, "card")
         .. ", " .. count(st.captures, "capture") .. ".")
     Widgets.panel({x = 60, y = 105, w = 880, h = 560})
@@ -640,21 +638,24 @@ function Screens.replay(r)
         end
     end
 
+    local maxPage = math.max(1, math.ceil(#moves / REPLAY_PER_PAGE))
+    if page > maxPage then page = maxPage end
+    if page < 1 then page = 1 end
+
     if #moves == 0 then
         Widgets.small("No moves yet. Play a game, then press V.",
             84, 125, 700, Theme.dim)
     end
 
-    local half = math.ceil(#moves / 2)
-    for i = 1, #moves do
-        local col = 0
-        local row = i
-        if i > half then col, row = 1, i - half end
+    local first = (page - 1) * REPLAY_PER_PAGE + 1
+    local last = math.min(#moves, first + REPLAY_PER_PAGE - 1)
+    for i = first, last do
+        local n = i - first
+        local col = n >= REPLAY_ROWS and 1 or 0
+        local row = n % REPLAY_ROWS
         local x = 84 + col * 430
-        local y = 125 + (row - 1) * 22
-        if y < 604 then
-            Widgets.tiny(moves[i], x, y, 400, Theme.text)
-        end
+        local y = 125 + row * 22
+        Widgets.tiny(moves[i], x, y, 400, Theme.text)
     end
 
     Widgets.small("White: " .. (st.byColour.w or 0) .. " moves, Black: "
@@ -662,8 +663,13 @@ function Screens.replay(r)
         84, 610, 500, Theme.dim)
     Widgets.small("Press P to save the PGN. V shows this screen.",
         84, 632, 500, Theme.faint)
+    add("replaypage", -1, 470, 626, 60, 36, "<", false)
+    Widgets.small("Page " .. page .. " of " .. maxPage, 535, 636, 110,
+        Theme.dim, "center")
+    add("replaypage", 1, 650, 626, 60, 36, ">", false)
     add("viewpgn", nil, 760, 626, 150, 40, "VIEW PGN", true)
     add("back", nil, 24, 724, 120, 44, "BACK")
+    return maxPage
 end
 
 -- PGN viewer -------------------------------------------------------------
@@ -689,10 +695,10 @@ function Screens.pgn(r, page)
     end
     add("savepgn", nil, 56, 624, 170, 40, "SAVE PGN", true, "primary")
     add("copypgn", nil, 246, 624, 170, 40, "COPY PGN")
-    add("pgnpage", page - 1, 480, 624, 100, 40, "<")
+    add("pgnpage", -1, 480, 624, 100, 40, "<")
     Widgets.small("Page " .. page .. " of " .. maxPage, 590, 636, 120,
         Theme.dim, "center")
-    add("pgnpage", page + 1, 720, 624, 100, 40, ">")
+    add("pgnpage", 1, 720, 624, 100, 40, ">")
     add("back", nil, 24, 724, 120, 44, "BACK")
     return maxPage
 end
@@ -815,10 +821,11 @@ function Screens.collection(p, page, ownedOnly)
             x + 14, y + 25, 286, got and Theme.dim or Theme.faint)
     end
 
-    add("colpage", page - 1, 300, 724, 110, 44, "<", false)
-    Widgets.small("Page " .. page .. " of " .. maxPage, 420, 736, 150,
+    add("colpage", -1, 280, 724, 110, 44, "<", false)
+    add("colpage", 1, 510, 724, 110, 44, ">", false)
+    Widgets.small("Page " .. page .. " of " .. maxPage, 400, 736, 100,
         Theme.dim, "center")
-    add("colfilter", not ownedOnly, 580, 724, 150, 44,
+    add("colfilter", not ownedOnly, 640, 724, 150, 44,
         ownedOnly and "OWNED" or "ALL", ownedOnly)
     add("back", nil, 24, 724, 120, 44, "BACK")
     return maxPage
@@ -859,10 +866,10 @@ function Screens.replays(p, page)
             add("viewreplay", index, 820, y + 14, 100, 42, "VIEW", true)
         end
     end
-    add("repage", page - 1, 340, 724, 120, 44, "<", false)
+    add("repage", -1, 340, 724, 120, 44, "<", false)
     Widgets.small("Page " .. page .. " of " .. maxPage, 480, 736, 100,
         Theme.dim, "center")
-    add("repage", page + 1, 600, 724, 120, 44, ">", false)
+    add("repage", 1, 600, 724, 120, 44, ">", false)
     add("back", nil, 24, 724, 120, 44, "BACK")
     return maxPage
 end

@@ -822,7 +822,7 @@ end
 
 Cards.all = list
 
--- Tier 1 opens at move 6, tier 2 at move 20, tier 3 at move 32.
+-- Tier 1 opens at move 1, tier 2 at move 20, tier 3 at move 32.
 function Cards.tierAtMove(fullmove)
     if fullmove >= 32 then return 3 end
     if fullmove >= 20 then return 2 end
@@ -879,10 +879,10 @@ function Cards.targetSquares(m, colour, kind)
                 and Chess.typeOf(piece) == "q"
         elseif kind == "emptyLight" then
             ok = piece == nil
-                and (Chess.fileOf(sq) + Chess.rankOf(sq)) % 2 == 0
+                and (Chess.fileOf(sq) + Chess.rankOf(sq)) % 2 == 1
         elseif kind == "emptyDark" then
             ok = piece == nil
-                and (Chess.fileOf(sq) + Chess.rankOf(sq)) % 2 == 1
+                and (Chess.fileOf(sq) + Chess.rankOf(sq)) % 2 == 0
         elseif kind == "emptyHome" then
             ok = piece == nil and onHomeRanks(colour, sq)
         elseif kind == "ownPawnHigh" then

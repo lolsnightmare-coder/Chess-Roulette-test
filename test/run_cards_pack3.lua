@@ -89,19 +89,19 @@ ok("tower moves a rook to an empty square",
     and moved.chess.board[sq("a2")] == nil, err)
 
 m = matchWith(KINGS, {w = {"sunbeam"}})
-moved, err = Match.useCard(m, 1, {sq("a1")})
+moved, err = Match.useCard(m, 1, {sq("h1")})
 ok("sunbeam puts a pawn on a light square",
-    moved and moved.chess.board[sq("a1")] == "wp", err)
+    moved and moved.chess.board[sq("h1")] == "wp", err)
 m = matchWith(KINGS, {w = {"sunbeam"}})
-moved, err = Match.useCard(m, 1, {sq("d1")})
+moved, err = Match.useCard(m, 1, {sq("a1")})
 ok("sunbeam refuses a dark square", moved == nil and err ~= nil, err)
 
 m = matchWith(KINGS, {w = {"shade"}})
-moved, err = Match.useCard(m, 1, {sq("d1")})
-ok("shade puts a knight on a dark square",
-    moved and moved.chess.board[sq("d1")] == "wn", err)
-m = matchWith(KINGS, {w = {"shade"}})
 moved, err = Match.useCard(m, 1, {sq("a1")})
+ok("shade puts a knight on a dark square",
+    moved and moved.chess.board[sq("a1")] == "wn", err)
+m = matchWith(KINGS, {w = {"shade"}})
+moved, err = Match.useCard(m, 1, {sq("h1")})
 ok("shade refuses a light square", moved == nil and err ~= nil, err)
 
 m = matchWith("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", {w = {"pawn_swap"}})

@@ -43,7 +43,8 @@ local state = {
     collectionPage = 1,
     collectionOwned = false,
     replayPage = 1,
-    sawPending = nil,    -- draw key already marked as seen
+    replayMovePage = 1,
+    puzzleMissed = false,
     settings = Settings.new(),
     profile = Profile.new(),
     replay = nil,
@@ -92,6 +93,7 @@ local function readData(name)
     if not ok or not text then return nil end
     local chunk = loadstring(text)
     if not chunk then return nil end
+    setfenv(chunk, {})
     local good, data = pcall(chunk)
     if good and type(data) == "table" then return data end
     return nil
@@ -182,6 +184,11 @@ local function newReplay(mode, stage, puzzle)
     })
 end
 
+local function newStats()
+    return {moves = 0, cards = 0, usedCurse = false,
+        cardTypes = {ability = 0, curse = 0}, cardTiers = {0, 0, 0}}
+end
+
 local function startGame(mode, opts)
     opts = opts or {}
     state.playMode = mode
@@ -201,8 +208,8 @@ local function startGame(mode, opts)
     state.slide = nil
     state.botWait = botDelay()
     state.finished = false
-    state.stats = {moves = 0, cards = 0, usedCurse = false,
-        cardTypes = {ability = 0, curse = 0}, cardTiers = {0, 0, 0}}
+    state.puzzleMissed = false
+    state.stats = newStats()
     state.playerColour = state.game.chess.turn
     local stage, puzzle
     if opts.stageIndex then stage = Campaign.stage(opts.stageIndex) end
@@ -293,10 +300,7 @@ local function backToMenu()
 end
 
 local function handColour()
-    if state.playMode == "puzzle" then
-        return state.game.chess.turn
-    end
-    return "w"
+    return state.playerColour or "w"
 end
 
 -- Record one move in the replay and in the game stats.
@@ -359,6 +363,7 @@ local function finishIfOver()
         botElo = botElo,
         moves = state.stats.moves, cardsUsed = state.stats.cards,
         usedCurse = state.stats.usedCurse, mode = state.playMode,
+        unrated = state.playMode == "puzzle",
         cardTypes = state.stats.cardTypes,
         cardTiers = state.stats.cardTiers,
         date = os.date("%Y.%m.%d"),
@@ -538,9 +543,9 @@ local function settingClick(hit)
         say("Animation speed: " .. Settings.speedName(s))
     elseif hit.kind == "setting" then
         local key = hit.value
-        if key == "volume" or key == "music" then
-            s[key] = math.floor(((s[key] + 0.1) % 1.0) * 10 + 0.5) / 10
-            if s[key] <= 0.1 then s[key] = 0 end
+        if key == "volume" then
+            s.volume = math.floor(((s.volume + 0.1) % 1.0) * 10 + 0.5) / 10
+            if s.volume <= 0.1 then s.volume = 0 end
         else
             s[key] = not s[key]
         end
@@ -552,6 +557,7 @@ end
 local function playClick(x, y)
     local m = state.game
     if not m then return end
+    if state.finished or state.puzzleMissed then return end
     if Chess.result(m.chess) then return end
 
     if state.cardStep then
@@ -561,15 +567,15 @@ local function playClick(x, y)
     end
 
     if m.pending then
+        -- The player picks only their own draw. The bot picks its own card.
+        if m.pending.colour ~= handColour() then return end
         local index = Hand.draftHit(x, y)
         if index then
             local before = m
             local nextState, err = Match.pickDraft(before, index)
             if nextState then
                 recordDraft(before, index)
-                if before.pending.colour == state.playerColour then
-                    Profile.ownCard(state.profile, before.pending.cards[index])
-                end
+                Profile.ownCard(state.profile, before.pending.cards[index])
                 state.game = nextState
                 playSound("shuffle")
                 state.botWait = botDelay()
@@ -582,7 +588,7 @@ local function playClick(x, y)
         return
     end
 
-    if state.playMode ~= "puzzle" and m.chess.turn ~= "w" then return end
+    if m.chess.turn ~= handColour() then return end
 
     local who = handColour()
     local cardIndex = Hand.hit(x, y, #m.hands[who])
@@ -603,9 +609,19 @@ local function playClick(x, y)
         local fromSq = state.selected
         local nextState, err = Match.playMove(before, fromSq, sq)
         if nextState then
-            local captured = before.chess.board[sq] ~= nil
+            local captured = nextState.lastMove
+                and nextState.lastMove.capture ~= nil
             recordMove(before, nextState)
             state.game = nextState
+            -- A puzzle takes one move. A move that does not take the king
+            -- ends the try; the player can press R to start it again.
+            if state.playMode == "puzzle"
+                and not Chess.result(nextState.chess) then
+                state.puzzleMissed = true
+                state.finished = true
+                state.message = "Not the solution. Press R to try again."
+                state.messageTime = 4
+            end
             local slideTime = animTime(0.14)
             if state.settings.animations and slideTime > 0 then
                 state.slide = {from = fromSq, to = sq,
@@ -672,7 +688,10 @@ function App.mousepressed(x, y, button)
 
     if screen == "settings" then
         local hit = Screens.hit(x, y)
-        if hit then settingClick(hit) end
+        if hit then
+            if hit.kind == "back" then backToMenu()
+            else settingClick(hit) end
+        end
         return
     end
 
@@ -731,7 +750,8 @@ function App.mousepressed(x, y, button)
         if hit then
             if hit.kind == "back" then backToMenu()
             elseif hit.kind == "tutorial" then
-                state.tutorialPage = hit.value
+                state.tutorialPage = math.max(1,
+                    state.tutorialPage + hit.value)
             end
         end
         return
@@ -763,6 +783,7 @@ function App.mousepressed(x, y, button)
                     and state.profile.replays[hit.value]
                 if saved then
                     state.replay = saved
+                    state.replayMovePage = 1
                     state.screen = "replay"
                 end
             end
@@ -777,6 +798,9 @@ function App.mousepressed(x, y, button)
             elseif hit.kind == "viewpgn" then
                 state.pgnPage = 1
                 state.screen = "pgn"
+            elseif hit.kind == "replaypage" then
+                state.replayMovePage = math.max(1,
+                    state.replayMovePage + hit.value)
             end
         end
         return
@@ -818,20 +842,30 @@ saveGame = function()
     data.playMode = state.playMode
     data.stageIndex = state.stageIndex
     data.puzzleId = state.puzzleId
+    data.playerColour = state.playerColour
+    data.seed = state.seed
+    data.gauntletStep = state.gauntletStep
+    data.stats = state.stats
+    data.replay = state.replay
     local text = "return " .. dumpValue(data)
-    love.filesystem.write("savegame.lua", text)
-    say("Game saved.")
+    local written = love.filesystem.write("savegame.lua", text)
+    if written then toast("Game saved.")
+    else toast("Could not save the game.") end
 end
 
 loadGame = function()
     local text = love.filesystem.read("savegame.lua")
-    if not text then say("No saved game.") return end
+    if not text then toast("No saved game.") return end
     local chunk = loadstring(text)
-    if not chunk then say("Save file is bad.") return end
+    if not chunk then toast("Save file is bad.") return end
+    setfenv(chunk, {})
     local ok, data = pcall(chunk)
-    if not ok or type(data) ~= "table" then say("Save file is bad.") return end
+    if not ok or type(data) ~= "table" then
+        toast("Save file is bad.")
+        return
+    end
     local m, err = Match.fromData(data)
-    if not m then say(err or "Load failed.") return end
+    if not m then toast(err or "Load failed.") return end
     state.game = m
     state.elo = data.elo or 1200
     state.cardsOn = m.cardsOn
@@ -839,15 +873,17 @@ loadGame = function()
     if state.playMode == "two" then state.playMode = "bot" end
     state.stageIndex = data.stageIndex
     state.puzzleId = data.puzzleId
+    state.playerColour = data.playerColour or "w"
+    state.seed = data.seed
+    state.gauntletStep = data.gauntletStep or 1
     state.selected = nil
     state.cardStep = nil
     state.finished = false
-    state.stats = {moves = 0, cards = 0, usedCurse = false,
-        cardTypes = {ability = 0, curse = 0}, cardTiers = {0, 0, 0}}
-    state.playerColour = "w"
-    state.replay = newReplay(state.playMode, nil, nil)
+    state.puzzleMissed = false
+    state.stats = data.stats or newStats()
+    state.replay = data.replay or newReplay(state.playMode, nil, nil)
     state.screen = "play"
-    say("Game loaded.")
+    toast("Game loaded.")
 end
 
 local function writePgnFile(r, name)
@@ -904,7 +940,10 @@ function App.keypressed(key)
         if key == "s" then saveGame() end
         if key == "l" then loadGame() end
         if key == "p" then writePgn() end
-        if key == "v" and state.finished then state.screen = "replay" end
+        if key == "v" and state.finished then
+            state.replayMovePage = 1
+            state.screen = "replay"
+        end
         if key == "h" and not state.finished then
             local move = Hint.suggest(state.game)
             if move then
@@ -923,9 +962,21 @@ end
 -- Bot -------------------------------------------------------------------
 local function botPick()
     local before = state.game
-    if before.chess.turn ~= "b" or before.pending then return end
+    if before.chess.turn == handColour() or before.pending then return end
     local nextState, kind = Bot.act(before, "b", modeElo())
-    if not nextState then return end
+    if not nextState then
+        -- No card and no legal move: the bot passes its turn.
+        if #Match.legalMoves(before) == 0 then
+            local passed = Match.passTurn(before)
+            if passed then
+                state.game = passed
+                state.selected = nil
+                toast("No legal move. The bot passes.")
+                finishIfOver()
+            end
+        end
+        return
+    end
     state.game = nextState
     if kind == "card" then
         recordCard(before, nextState)
@@ -936,7 +987,7 @@ local function botPick()
     end
     local last = nextState.lastMove
     if last then
-        local captured = before.chess.board[last.to] ~= nil
+        local captured = last.capture ~= nil
         recordMove(before, nextState)
         state.flash = {sq = last.to, t = 0.24}
         playSound(captured and "capture" or "move")
@@ -975,7 +1026,7 @@ function App.update(dt)
     if Chess.result(m.chess) then return end
 
     if m.pending then
-        if state.playMode ~= "puzzle" and m.pending.colour == "b" then
+        if state.playMode ~= "puzzle" and m.pending.colour ~= handColour() then
             state.botWait = state.botWait - dt
             if state.botWait <= 0 then
                 local before = m
@@ -992,11 +1043,24 @@ function App.update(dt)
         return
     end
 
-    if state.playMode ~= "puzzle" and m.chess.turn == "b" then
+    if state.playMode ~= "puzzle" and m.chess.turn ~= handColour() then
         state.botWait = state.botWait - dt
         if state.botWait <= 0 then
             botPick()
             state.botWait = botDelay()
+        end
+    elseif state.playMode ~= "puzzle" and #Match.legalMoves(m) == 0 then
+        -- The player has no legal move. Pass after a short wait, so a card
+        -- can still be used first.
+        state.botWait = state.botWait - dt
+        if state.botWait <= 0 then
+            local passed = Match.passTurn(m)
+            if passed then
+                state.game = passed
+                state.selected = nil
+                say("No legal move. You pass.")
+                state.botWait = botDelay()
+            end
         end
     end
 end
@@ -1004,6 +1068,9 @@ end
 -- Drawing ---------------------------------------------------------------
 -- Result and turn text come first. The open-hand note is a second line.
 local function statusLine(m)
+    if state.puzzleMissed then
+        return "Not the solution. Press R to try again."
+    end
     local result = Chess.result(m.chess)
     if result == "draw" then
         return "Draw at move " .. Chess.DRAW_MOVE .. ". Press R."
@@ -1013,11 +1080,13 @@ local function statusLine(m)
         end
         return "The bot wins by king capture. Press R. V shows the replay."
     elseif m.pending then
-        return "Roulette draw for "
-            .. (m.pending.colour == "w" and "you" or "the bot") .. "."
-    elseif m.chess.turn == "w" then
+        if m.pending.colour == handColour() then
+            return "Roulette draw for you."
+        end
+        return "The bot is picking a card."
+    elseif m.chess.turn == handColour() then
         return "Your turn. Move " .. m.chess.fullmove
-            .. ". Cards held: " .. #m.hands.w
+            .. ". Cards held: " .. #m.hands[handColour()]
     else
         return "Bot is thinking. Move " .. m.chess.fullmove
     end
@@ -1171,12 +1240,10 @@ local function drawPlay()
     Hand.drawOpen(m, handColour())
     drawMatchInfo(m, side)
 
-    if m.pending then
+    if m.pending and m.pending.colour == handColour() then
         -- Cards shown to the player count for the card collection.
-        if m.pending.colour == handColour() then
-            for _, id in ipairs(m.pending.cards) do
-                Profile.seeCard(state.profile, id)
-            end
+        for _, id in ipairs(m.pending.cards) do
+            Profile.seeCard(state.profile, id)
         end
         Hand.drawDraft(m.pending)
     end
@@ -1216,6 +1283,9 @@ function App.draw()
         local maxPage = Screens.puzzles(state.profile, state.puzzlePage)
         if state.puzzlePage > maxPage then state.puzzlePage = maxPage end
     elseif screen == "tutorial" then
+        local maxPage = #Screens.TUTORIAL_PAGES
+        if state.tutorialPage > maxPage then state.tutorialPage = maxPage end
+        if state.tutorialPage < 1 then state.tutorialPage = 1 end
         Screens.tutorial(state.tutorialPage)
     elseif screen == "stats" then
         Screens.stats(state.profile)
@@ -1229,7 +1299,10 @@ function App.draw()
         local maxPage = Screens.replays(state.profile, state.replayPage)
         if state.replayPage > maxPage then state.replayPage = maxPage end
     elseif screen == "replay" then
-        Screens.replay(state.replay)
+        local maxPage = Screens.replay(state.replay, state.replayMovePage)
+        if state.replayMovePage > maxPage then
+            state.replayMovePage = maxPage
+        end
     elseif screen == "pgn" then
         local maxPage = Screens.pgn(state.replay, state.pgnPage)
         if state.pgnPage > maxPage then state.pgnPage = maxPage end
@@ -1239,5 +1312,8 @@ function App.draw()
     -- Toasts belong to the game. On a side screen they cover the title.
     if screen == "menu" or screen == "play" then drawToasts() end
 end
+
+-- The tests read the screen state from here.
+App._state = state
 
 return App

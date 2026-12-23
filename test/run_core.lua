@@ -96,6 +96,15 @@ ok("stronger players win more often",
 
 local rating, delta = Profile.newRating(p, 1, 1200)
 ok("a win adds rating", delta > 0, delta)
+local unrated = Profile.new()
+local _, unratedSum = Profile.finishGame(unrated, {
+    result = "w", colour = "w", botElo = 1200, moves = 1,
+    mode = "puzzle", unrated = true,
+})
+ok("an unrated puzzle win keeps the rating",
+    unrated.rating == 1200 and unratedSum.delta == 0, unrated.rating)
+ok("an unrated puzzle win still counts the puzzle game",
+    unrated.gamesByMode.puzzle == 1)
 ok("a loss takes rating", select(2, Profile.newRating(p, 0, 1200)) < 0)
 ok("the rating has a floor", Profile.newRating(
     {rating = 100, games = 20}, 0, 2400) >= 100)

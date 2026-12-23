@@ -160,10 +160,13 @@ function Profile.finishGame(p, opts)
         score, won = 1, true
     end
 
-    local oldRating = p.rating
-    local rating, delta = Profile.newRating(p, score, opts.botElo)
-    p.rating = rating
-    if rating > p.best then p.best = rating end
+    local delta = 0
+    if not opts.unrated then
+        local rating
+        rating, delta = Profile.newRating(p, score, opts.botElo)
+        p.rating = rating
+        if rating > p.best then p.best = rating end
+    end
 
     p.games = p.games + 1
     if won then

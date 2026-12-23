@@ -8,18 +8,23 @@
 
 local App = require("src.ui.app")
 
-local lastTap = {time = -1, x = -100, y = -100}
+local lastTouch = {time = -1, x = -100, y = -100}
 
--- A tap in the browser can arrive as a touch event and as a mouse event.
--- Keep the first one only, or the game gets two clicks for one finger.
-local function tap(x, y, button)
+-- A tap in the browser can arrive as a touch event and a mouse event.
+-- Keep the touch and drop the one mouse event that copies it. Later mouse
+-- clicks always count, even two fast clicks on the same square.
+local function tap(x, y, button, fromTouch)
     local now = love.timer.getTime()
-    if now - lastTap.time < 0.15
-        and math.abs(x - lastTap.x) < 8
-        and math.abs(y - lastTap.y) < 8 then
+    if fromTouch then
+        lastTouch.time, lastTouch.x, lastTouch.y = now, x, y
+    elseif now - lastTouch.time < 0.5
+        and math.abs(x - lastTouch.x) < 8
+        and math.abs(y - lastTouch.y) < 8 then
+        lastTouch.time = -1
         return
+    else
+        lastTouch.time = -1
     end
-    lastTap.time, lastTap.x, lastTap.y = now, x, y
     App.mousepressed(x, y, button)
 end
 
@@ -57,7 +62,7 @@ function love.draw()
 end
 
 function love.mousepressed(x, y, button)
-    tap(x, y, button)
+    tap(x, y, button, false)
 end
 
 function love.wheelmoved(dx, dy)
@@ -84,7 +89,7 @@ end
 -- and the hand lift follow the finger.
 function love.touchpressed(id, x, y, dx, dy, pressure)
     movePointer(x, y)
-    tap(x, y, 1)
+    tap(x, y, 1, true)
 end
 
 function love.touchmoved(id, x, y, dx, dy, pressure)

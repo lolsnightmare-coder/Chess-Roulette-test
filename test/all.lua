@@ -10,6 +10,7 @@ local files = {
     "test/run_cards_pack3.lua",
     "test/run_growth.lua",
     "test/run_core.lua",
+    "test/run_input.lua",
     "test/smoke_ui.lua",
 }
 
