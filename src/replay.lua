@@ -19,7 +19,9 @@ function Replay.new(meta)
     }
 end
 
--- entry = {colour=, fullmove=, piece=, from=, to=, capture=, promo=}
+-- entry = {colour=, fullmove=, piece=, from=, to=, capture=, promo=, fen=}
+-- fen is the position before the move. The PGN writer uses it to bring the
+-- reader back in line after a card or a lost turn (Skip).
 function Replay.addMove(r, entry)
     r.entries[#r.entries + 1] = {
         kind = "move",
@@ -30,6 +32,7 @@ function Replay.addMove(r, entry)
         to = entry.to,
         capture = entry.capture,
         promo = entry.promo,
+        fen = entry.fen,
     }
     return r
 end
@@ -121,22 +124,35 @@ function Replay.toPgn(r)
     lines[#lines + 1] = ""
 
     local body = {}
+    local prev = nil
     for _, e in ipairs(r.entries) do
         if e.kind == "move" then
+            -- A card can change the board or the turn, and Skip gives one
+            -- side two moves in a row. In those cases the move carries the
+            -- position before it, so the reader can restore the board.
+            local needFen = e.fen and (not prev or prev.kind ~= "move"
+                or prev.colour == e.colour)
+            if needFen then
+                body[#body + 1] = "{fen: " .. e.fen .. "}"
+            end
             local text = Replay.san(e)
             if e.colour == "w" then
                 body[#body + 1] = (e.fullmove or "?") .. ". " .. text
             else
-                if #body == 0 then
+                local prevMove = prev and prev.kind == "move"
+                if #body == 0 or not prevMove then
                     body[#body + 1] = (e.fullmove or "?") .. "... " .. text
                 else
                     body[#body + 1] = text
                 end
             end
+            prev = e
         elseif e.kind == "card" then
             body[#body + 1] = "{" .. (e.name or "card") .. "}"
+            prev = e
         elseif e.kind == "draft" then
             body[#body + 1] = "{draw: " .. (e.id or "?") .. "}"
+            prev = e
         end
     end
     body[#body + 1] = Replay.resultString(r)
@@ -250,10 +266,16 @@ function Replay.fromPgn(text)
     local chess = Chess.new()
     local moves = 0
     local ply = 0
+    local pendingFen = nil
     for _, token in ipairs(tokens) do
         if token.comment then
+            local fen = token.comment:match("^%s*fen:%s*(.-)%s*$")
             local draw = token.comment:match("^%s*draw:%s*(.-)%s*$")
-            if draw then
+            if fen then
+                -- Restore the board and the turn from the writer.
+                chess = Chess.fromFen(fen)
+                pendingFen = fen
+            elseif draw then
                 Replay.addDraft(r, chess.turn, draw)
             else
                 local name = token.comment:match("^%s*(.-)%s*$")
@@ -281,7 +303,9 @@ function Replay.fromPgn(text)
                     piece = Chess.typeOf(found.piece),
                     from = found.from, to = found.to,
                     capture = found.capture, promo = found.promo,
+                    fen = pendingFen,
                 })
+                pendingFen = nil
                 chess = Chess.applyMove(chess, found)
                 moves = moves + 1
             end

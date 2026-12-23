@@ -357,6 +357,32 @@ App.keypressed("escape")
 ok("escape returns from the replay to the menu",
     draw() and state.screen == "menu")
 
+-- A Black-to-move puzzle keeps its colour through save and load.
+click(327, 352)
+draw()
+click(870, 553)
+ok("the black puzzle starts with Black to move",
+    draw() and state.screen == "play" and state.puzzleId == "black_reply"
+    and state.playerColour == "b" and has("Your turn"))
+local ratingBeforeBlack = state.profile.rating
+App.keypressed("s")
+App.keypressed("escape")
+draw()
+click(695, 735)
+ok("load restores the black puzzle colour",
+    draw() and state.screen == "play" and state.playerColour == "b")
+local g2x, g2y = Board.centre(Chess.parseSquare("g2"))
+local h1x, h1y = Board.centre(Chess.parseSquare("h1"))
+click(g2x, g2y)
+click(h1x, h1y)
+ok("the black puzzle win counts as a win",
+    draw() and state.game.chess.winner == "b" and state.finished
+    and state.profile.puzzles.black_reply == true)
+ok("the black puzzle win keeps the rating",
+    state.profile.rating == ratingBeforeBlack, state.profile.rating)
+App.keypressed("escape")
+draw()
+
 -- En passant plays the capture sound.
 state.screen = "play"
 state.playMode = "bot"

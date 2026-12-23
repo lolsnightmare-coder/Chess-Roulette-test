@@ -313,6 +313,7 @@ local function recordMove(before, after)
         piece = Chess.typeOf(lm.piece),
         from = lm.from, to = lm.to,
         capture = lm.capture, promo = lm.promo,
+        fen = Chess.toFen(before.chess),
     })
     state.stats.moves = state.stats.moves + 1
 end

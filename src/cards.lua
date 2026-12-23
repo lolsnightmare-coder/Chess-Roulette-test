@@ -211,7 +211,7 @@ local list = {
     },
     {
         id = "narrow", name = "Narrow", type = CURSE, tier = 1,
-        desc = "Curse yourself: no a-file or h-file for 2 turns.",
+        desc = "Curse yourself: no a-file or h-file on your next move.",
         targets = {},
         apply = function(m, colour, sqs)
             m.effects[colour].narrow = 2
@@ -254,7 +254,7 @@ local list = {
     },
     {
         id = "shield", name = "Shield", type = ABILITY, tier = 2,
-        desc = "One of your pieces cannot be captured for 3 turns.",
+        desc = "The square of one of your pieces is safe from capture for 2 enemy turns.",
         targets = {"ownNonKing"},
         apply = function(m, colour, sqs)
             m.effects[colour].shielded[sqs[1]] = 3
@@ -300,7 +300,7 @@ local list = {
     },
     {
         id = "freeze", name = "Freeze", type = ABILITY, tier = 2,
-        desc = "One enemy piece cannot move for 3 turns.",
+        desc = "The square of one enemy piece cannot move for 3 turns.",
         targets = {"enemyNonKing"},
         apply = function(m, colour, sqs)
             m.effects[other(colour)].frozen[sqs[1]] = 3
@@ -414,7 +414,7 @@ local list = {
     -- Tier 2 curses
     {
         id = "rust", name = "Rust", type = CURSE, tier = 2,
-        desc = "One of your rooks cannot move for 3 turns.",
+        desc = "One of your rooks cannot move for 2 turns.",
         targets = {},
         apply = function(m, colour, sqs)
             local sqs2 = squaresOf(m, colour, "r")
@@ -425,7 +425,7 @@ local list = {
     },
     {
         id = "meltdown", name = "Meltdown", type = CURSE, tier = 2,
-        desc = "One of your knights cannot move for 3 turns.",
+        desc = "One of your knights cannot move for 2 turns.",
         targets = {},
         apply = function(m, colour, sqs)
             local sqs2 = squaresOf(m, colour, "n")
@@ -445,7 +445,7 @@ local list = {
     },
     {
         id = "frozen_king", name = "Frozen King", type = CURSE, tier = 2,
-        desc = "Your king cannot move for 2 turns.",
+        desc = "Your king cannot move on your next turn.",
         targets = {},
         apply = function(m, colour, sqs)
             local ksq = kingSquare(m, colour)
@@ -456,7 +456,7 @@ local list = {
     },
     {
         id = "blind_spot", name = "Blind Spot", type = CURSE, tier = 2,
-        desc = "One of your pieces is hidden and frozen for 3 turns.",
+        desc = "One of your pieces is hidden and frozen for 2 turns.",
         targets = {},
         apply = function(m, colour, sqs)
             local list = {}
@@ -573,7 +573,7 @@ local list = {
     },
     {
         id = "mute", name = "Mute", type = CURSE, tier = 3,
-        desc = "You cannot use cards for 3 turns.",
+        desc = "You cannot use cards for 2 turns.",
         targets = {},
         apply = function(m, colour, sqs)
             m.effects[colour].silence = 3
@@ -663,7 +663,7 @@ local list = {
     },
     {
         id = "peek", name = "Peek", type = ABILITY, tier = 1, free = true,
-        desc = "See the enemy hand for two turns. You still move.",
+        desc = "See the enemy hand for three turns. You still move.",
         targets = {},
         apply = function(m, colour, sqs)
             m.effects[other(colour)].openBook = 3
@@ -764,7 +764,7 @@ local list = {
     },
     {
         id = "blind", name = "Blind", type = CURSE, tier = 2,
-        desc = "You cannot move to the edge files for two turns.",
+        desc = "You cannot move to the edge files on your next move.",
         targets = {},
         apply = function(m, colour, sqs)
             m.effects[colour].narrow = 2

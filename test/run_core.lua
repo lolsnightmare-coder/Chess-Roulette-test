@@ -258,6 +258,47 @@ ok("the round trip gives the same PGN text", rtBack
     and Replay.toPgn(rtBack) == rtPgn)
 local badBack, badWhy = Replay.fromPgn("[Event \"x\"]\n\n1. e4 Qz9")
 ok("a bad move is refused with a reason", badBack == nil and badWhy ~= nil)
+
+-- A real game with Skip and a piece-moving card reads back too.
+local rt2 = Replay.new({white = "You", black = "Bot 900", result = "0-1"})
+local sim = Match.new({cards = false})
+sim.hands = {w = {}, b = {"skip"}}
+local function simMove(fromName, toName)
+    local before = sim
+    local after, why = Match.playMove(before,
+        Chess.parseSquare(fromName), Chess.parseSquare(toName))
+    assert(after, why)
+    local lm = after.lastMove
+    Replay.addMove(rt2, {
+        colour = lm.colour, fullmove = before.chess.fullmove,
+        piece = Chess.typeOf(lm.piece), from = lm.from, to = lm.to,
+        capture = lm.capture, promo = lm.promo,
+        fen = Chess.toFen(before.chess),
+    })
+    sim = after
+end
+simMove("e2", "e4")
+Replay.addCard(rt2, "b", "Skip")
+sim = assert(Match.useCard(sim, 1, {}))
+simMove("d2", "d4")
+simMove("g1", "f3")
+sim.hands.b = {"knight_hop"}
+Replay.addCard(rt2, "b", "Hop")
+sim = assert(Match.useCard(sim, 1,
+    {Chess.parseSquare("g8"), Chess.parseSquare("h6")}))
+simMove("e4", "e5")
+simMove("d7", "d5")
+local rt2Pgn = Replay.toPgn(rt2)
+local rt2Back, rt2Err = Replay.fromPgn(rt2Pgn)
+ok("a PGN with Skip and Hop reads back", rt2Back ~= nil, rt2Err)
+ok("the Skip and Hop PGN round trips",
+    rt2Back and Replay.toPgn(rt2Back) == rt2Pgn)
+ok("the read replay keeps both cards and the moves",
+    rt2Back and Replay.countCards(rt2Back) == 2
+    and Replay.countMoves(rt2Back) == 5)
+local fenText = "r3k2r/pppq1ppp/2npbn2/8/8/2NPBN2/PPPQ1PPP/R3K2R w KQkq - 0 9"
+ok("a FEN round trips through toFen", Chess.toFen(Chess.fromFen(fenText)) == fenText,
+    Chess.toFen(Chess.fromFen(fenText)))
 local emptyBack, emptyWhy = Replay.fromPgn("[Event \"x\"]\n\n*")
 ok("a PGN with no moves is refused", emptyBack == nil and emptyWhy ~= nil)
 

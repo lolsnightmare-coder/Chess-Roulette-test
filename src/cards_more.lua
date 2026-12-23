@@ -116,7 +116,7 @@ local list = {
     {
         id = "pawn_guard", name = "Pawn Guard", type = ABILITY, tier = 1,
         free = true,
-        desc = "One of your pawns cannot be captured for 3 turns. You still move.",
+        desc = "The square of one of your pawns is safe from capture for 2 enemy turns. You still move.",
         targets = {"ownPawn"},
         apply = function(m, colour, sqs)
             m.effects[colour].shielded[sqs[1]] = 3
@@ -222,7 +222,7 @@ local list = {
     },
     {
         id = "wither", name = "Wither", type = CURSE, tier = 1,
-        desc = "Curse yourself: one of your pawns cannot move for 2 turns.",
+        desc = "Curse yourself: one of your pawns cannot move on your next turn.",
         targets = {},
         apply = function(m, colour, sqs)
             local pawns = squaresOf(m, colour, "p")
@@ -253,7 +253,7 @@ local list = {
     -- Tier 2 abilities
     {
         id = "ward", name = "Ward", type = ABILITY, tier = 2, free = true,
-        desc = "One of your pieces cannot be picked by enemy cards for 3 turns.",
+        desc = "One of your squares cannot be picked by enemy cards for 2 enemy turns. You still move.",
         targets = {"ownNonKing"},
         apply = function(m, colour, sqs)
             m.effects[colour].warded[sqs[1]] = 3
@@ -320,7 +320,7 @@ local list = {
     {
         id = "barricade", name = "Barricade", type = ABILITY, tier = 2,
         free = true,
-        desc = "Two of your pieces cannot be captured for 3 turns.",
+        desc = "Two of your squares cannot be captured for 2 enemy turns. You still move.",
         targets = {"ownNonKing", "ownNonKing"},
         apply = function(m, colour, sqs)
             if sqs[1] == sqs[2] then return false, "Pick two pieces." end
@@ -423,7 +423,7 @@ local list = {
     },
     {
         id = "locked_hand", name = "Locked Hand", type = CURSE, tier = 2,
-        desc = "Curse yourself: you cannot use free cards for 3 turns.",
+        desc = "Curse yourself: you cannot use free cards for 2 turns.",
         targets = {},
         apply = function(m, colour, sqs)
             m.effects[colour].noFreeTurns = 3
@@ -574,7 +574,7 @@ local list = {
     },
     {
         id = "stone_king", name = "Stone King", type = CURSE, tier = 3,
-        desc = "Curse yourself: your king and one rook cannot move for 4 turns.",
+        desc = "Curse yourself: your king and one rook cannot move for 3 turns.",
         targets = {},
         apply = function(m, colour, sqs)
             local ksq = nil

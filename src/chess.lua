@@ -344,6 +344,39 @@ function Chess.new()
     return Chess.fromFen(Chess.START_FEN)
 end
 
+-- Write a position in FEN, so a replay can restore the board and the turn.
+function Chess.toFen(s)
+    local rows = {}
+    for rank = 8, 1, -1 do
+        local row, empty = {}, 0
+        for file = 1, 8 do
+            local piece = s.board[idx(file, rank)]
+            if piece then
+                if empty > 0 then
+                    row[#row + 1] = tostring(empty)
+                    empty = 0
+                end
+                local letter = piece:sub(2, 2)
+                row[#row + 1] = piece:sub(1, 1) == "w"
+                    and letter:upper() or letter
+            else
+                empty = empty + 1
+            end
+        end
+        if empty > 0 then row[#row + 1] = tostring(empty) end
+        rows[#rows + 1] = table.concat(row)
+    end
+    local rights = ""
+    if s.castling.wk then rights = rights .. "K" end
+    if s.castling.wq then rights = rights .. "Q" end
+    if s.castling.bk then rights = rights .. "k" end
+    if s.castling.bq then rights = rights .. "q" end
+    if rights == "" then rights = "-" end
+    local ep = s.ep and Chess.squareName(s.ep) or "-"
+    return table.concat(rows, "/") .. " " .. (s.turn or "w") .. " "
+        .. rights .. " " .. ep .. " 0 " .. tostring(s.fullmove or 1)
+end
+
 function Chess.fromMoves(list)
     local s = Chess.new()
     for _, name in ipairs(list) do
