@@ -1,5 +1,5 @@
--- Puzzle pack 7.
--- The tests check every answer.
+-- puzzle pack 7, dont lose it
+-- tests check every answer, scary
 return {
     {id = "p1201", name = "High Step", piece = "Queen",
      fen = "8/2Q5/8/8/8/1K6/2r1b2k/8 w - - 0 1",

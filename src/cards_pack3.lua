@@ -1,6 +1,6 @@
--- Third card pack for Chess Roulette. src/cards.lua adds this list to the codex.
--- New rules live in match.lua: piece-type locks, piece-type guards and
--- "must capture" moves. This file has no love.* calls.
+-- third card pack for chess roulette, cards.lua adds list to codex
+-- new rules live in match.lua: piece-type locks, guards and
+-- must capture moves, no love calls
 
 local Chess = require("src.chess")
 
@@ -36,7 +36,7 @@ local function takePiece(m, colour, sq)
 end
 
 local list = {
-    -- Tier 1 abilities
+    -- tier 1 abilities
     {
         id = "step_bishop", name = "Slide", type = ABILITY, tier = 1,
         desc = "Move one of your bishops to any empty square.",
@@ -131,7 +131,7 @@ local list = {
         end,
     },
 
-    -- Tier 1 curses
+    -- tier 1 curses
     {
         id = "stiff_neck", name = "Stiff Neck", type = CURSE, tier = 1,
         desc = "Curse yourself: your next move cannot be a bishop move.",
@@ -190,7 +190,7 @@ local list = {
         end,
     },
 
-    -- Tier 2 abilities
+    -- tier 2 abilities
     {
         id = "watch_queen", name = "Watch Queen", type = ABILITY, tier = 2,
         free = true,
@@ -290,7 +290,7 @@ local list = {
         end,
     },
 
-    -- Tier 2 curses
+    -- tier 2 curses
     {
         id = "iron_rust", name = "Iron Rust", type = CURSE, tier = 2,
         desc = "Curse yourself: your rooks cannot move for 2 turns.",
@@ -372,7 +372,7 @@ local list = {
         end,
     },
 
-    -- Tier 3 abilities
+    -- tier 3 abilities
     {
         id = "royal_guard", name = "Royal Guard", type = ABILITY, tier = 3,
         free = true,
@@ -468,7 +468,7 @@ local list = {
         end,
     },
 
-    -- Tier 3 curses
+    -- tier 3 curses
     {
         id = "twin_rust", name = "Twin Rust", type = CURSE, tier = 3,
         desc = "Curse yourself: your rooks and bishops cannot move 3 turns.",

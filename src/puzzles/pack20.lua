@@ -1,5 +1,5 @@
--- Puzzle pack 20.
--- The tests check every answer.
+-- puzzle pack 20, dont lose it
+-- tests check every answer, scary
 return {
     {id = "p3801", name = "Dark Rank", piece = "Knight",
      fen = "6k1/8/1K5N/8/8/8/8/8 w - - 0 1",

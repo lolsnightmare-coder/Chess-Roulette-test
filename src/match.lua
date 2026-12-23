@@ -1,5 +1,5 @@
--- Match state for Chess Roulette: board, hands, card effects and the clock.
--- This file has no love.* calls, so the terminal tests can run it.
+-- match state for chess roulette: board, hands, card effects and clock
+-- no love calls, terminal tests can run it
 
 local Chess = require("src.chess")
 local Cards = require("src.cards")
@@ -21,46 +21,46 @@ end
 
 local function newEffects()
     return {
-        silence = 0,      -- turns left with no card use
-        pawnOnly = false, -- next move must be a pawn move
+        silence = 0,      -- turns left with no card use, shh
+        pawnOnly = false, -- next move must be pawn move
         noCapture = false,
         samePiece = nil,
         narrow = 0,
         frozen = {},
         shielded = {},
         kingSafe = 0,
-        openBook = 0,     -- turns left with the hand open
-        skipNext = false, -- lose the next turn (Skip)
-        spy = nil,        -- square of an enemy piece you may move once (Spy)
-        warded = {},      -- square -> turns it cannot be picked by a card
-        reveal = nil,     -- {id = card id, turns = n} shown to the enemy
-        lostSlot = 0,     -- card slots lost for the game (Clogged)
+        openBook = 0,     -- turns left with hand open
+        skipNext = false, -- lose next turn skip
+        spy = nil,        -- square of enemy piece you may move once spy
+        warded = {},      -- square -> turns cant be picked by card
+        reveal = nil,     -- id and turns shown to enemy
+        lostSlot = 0,     -- card slots lost for game clogged
         knightOnly = false,
         kingOnly = false,
         noPawn = false,
         lightOnly = false,
         noKnight = false,
-        pawnTurns = 0,    -- moves left that must be pawn moves (Tremble)
+        pawnTurns = 0,    -- moves left must be pawn moves tremble
         homeOnly = false,
-        noFreeTurns = 0,  -- turns left with no free cards (Locked Hand)
-        noBishop = false, -- next move cannot be a bishop move
-        noRook = false,   -- next move cannot be a rook move
-        noQueen = false,  -- next move cannot be a queen move
-        mustCapture = false, -- next move must take a piece
-        typeSafe = {},    -- piece type -> turns it cannot be taken
-        frozenType = {},  -- piece type -> turns it cannot move
+        noFreeTurns = 0,  -- turns left no free cards locked hand
+        noBishop = false, -- next move cannot be bishop move
+        noRook = false,   -- next move cannot be rook move
+        noQueen = false,  -- next move cannot be queen move
+        mustCapture = false, -- next move must take a piece, hungry
+        typeSafe = {},    -- piece type -> turns cant be taken
+        frozenType = {},  -- piece type -> turns cant move
     }
 end
 
 local TYPE_WORD = {p = "pawns", n = "knights", b = "bishops",
     r = "rooks", q = "queen", k = "king"}
 
--- A full hand size for one side. Clogged takes one slot away.
+-- full hand size for one side, clogged takes one slot
 function Match.handCap(m, colour)
     return math.max(1, Match.MAX_HAND - (m.effects[colour].lostSlot or 0))
 end
 
--- A new match state with its own tables, so a change cannot touch the old one.
+-- new match state with own tables, change cant touch old one
 function Match.copy(m)
     return deepCopy(m)
 end
@@ -71,37 +71,37 @@ function Match.new(opts)
         chess = opts.fen and Chess.fromFen(opts.fen) or Chess.new(),
         hands = {w = {}, b = {}},
         effects = {w = newEffects(), b = newEffects()},
-        lost = {w = {}, b = {}},   -- pieces of that colour that were taken
+        lost = {w = {}, b = {}},   -- pieces of that colour taken
         lastMoved = {},
         lastMove = nil,
         lastCard = nil,
         lastCardBy = nil,
-        pending = nil,             -- the open draw: {colour=, cards={ids}}
+        pending = nil,             -- open draw colour and cards
         queue = {},
         nextDraw = Match.FIRST_DRAW_MOVE,
         cardsOn = opts.cards ~= false,
         message = nil,
-        -- A seeded match uses its own small random numbers, so two matches
-        -- with the same seed offer the same cards.
+        -- seeded match uses own small random numbers, so two matches
+        -- with same seed offer same cards
         seed = opts.seed,
         randState = opts.seed and (math.floor(opts.seed) % 65537) or nil,
     }
     if m.cardsOn then
-        m.queue = {"w", "b"}       -- free first draw for both players
+        m.queue = {"w", "b"}       -- free first draw for both players, lucky
         m = Match.nextDraft(m)
     end
     return m
 end
 
--- One random number from 1 to n. Seeded matches use a small count-up
--- generator; normal matches use the global random.
+-- one random number 1 to n, seeded matches use small count-up
+-- generator, normal matches use global random
 function Match.rand(m, n)
     if not m.randState then return math.random(n) end
     m.randState = (m.randState * 75 + 74) % 65537
     return (m.randState % n) + 1
 end
 
--- Open the next draw in the queue. A full hand gets no draw.
+-- open next draw in queue, full hand gets no draw
 function Match.nextDraft(m)
     m.pending = nil
     if not m.cardsOn then return m end
@@ -191,7 +191,7 @@ local function effectParts(e)
     return parts
 end
 
--- Short text for the active effects of one side, for the play screen.
+-- short text for active effects of one side, for play screen
 function Match.effectsText(m, colour)
     local e = m.effects and m.effects[colour]
     if not e then return "" end
@@ -203,7 +203,7 @@ function Match.moveAllowed(m, move)
     local mine = m.effects[colour]
     local foe = m.effects[Chess.other(colour)]
 
-    -- A Spy move may not take the mover's own king.
+    -- spy move may not take movers own king
     if move.spy and move.capture
         and Chess.colourOf(move.capture) == m.chess.turn
         and Chess.typeOf(move.capture) == "k" then
@@ -261,7 +261,7 @@ function Match.legalMoves(m)
     for _, move in ipairs(Chess.moves(m.chess)) do
         if Match.moveAllowed(m, move) then out[#out + 1] = move end
     end
-    -- Spy: the player to move may also move the spied enemy piece once.
+    -- spy: player to move may also move spied enemy piece once
     local spySq = m.effects[m.chess.turn].spy
     if spySq then
         local scratch = Chess.clone(m.chess)
@@ -274,7 +274,7 @@ function Match.legalMoves(m)
     return out
 end
 
--- A "next move" curse stops after the player makes a real move.
+-- next move curse stops after player makes real move
 local function clearMoveFlags(effects)
     effects.pawnOnly = false
     effects.noCapture = false
@@ -295,7 +295,7 @@ local function clearMoveFlags(effects)
     end
 end
 
--- Timers count down at the end of each turn of the owner.
+-- timers count down at end of each turn of owner
 local function tickEffects(effects)
     if effects.narrow > 0 then effects.narrow = effects.narrow - 1 end
     if effects.silence > 0 then effects.silence = effects.silence - 1 end
@@ -328,7 +328,7 @@ local function tickEffects(effects)
     end
 end
 
--- If the player to move must skip, pass the turn again. Recursive once.
+-- if player to move must skip, pass turn again, recursive once
 local function applySkip(m)
     if m.chess.winner or m.pending then return m end
     local toMove = m.chess.turn
@@ -352,7 +352,7 @@ function Match.finishTurn(m, colour, madeMove)
     return Match.nextDraft(m)
 end
 
--- Play a normal chess move. An illegal move is refused and the state is kept.
+-- play normal chess move, illegal refused state kept
 function Match.playMove(m, from, to, promo)
     if m.chess.winner then return nil, "The game is over." end
     if m.pending then return nil, "Pick a card first." end
@@ -375,8 +375,8 @@ function Match.playMove(m, from, to, promo)
             lostSq = Chess.sqIndex(Chess.fileOf(chosen.to),
                 Chess.rankOf(chosen.from))
         end
-        -- A Spy move uses an enemy piece, so the lost list follows the
-        -- colour of the piece that was taken, not the side that moved.
+        -- spy move uses enemy piece, so lost list follows
+        -- colour of piece taken, not side that moved
         local victimColour = Chess.colourOf(chosen.capture)
         n.lost[victimColour][#n.lost[victimColour] + 1] =
             {piece = chosen.capture, sq = lostSq}
@@ -385,7 +385,7 @@ function Match.playMove(m, from, to, promo)
         end
     end
     if chosen.spy then n.effects[colour].spy = nil end
-    -- Spy ends if the enemy moves or loses the spied piece.
+    -- spy ends if enemy moves or loses spied piece
     local foeSpy = n.effects[Chess.other(colour)].spy
     if foeSpy then
         if chosen.from == foeSpy or chosen.to == foeSpy then
@@ -402,8 +402,8 @@ function Match.playMove(m, from, to, promo)
     return Match.finishTurn(n, colour, true)
 end
 
--- Pass the turn when the side to move has no legal move. The pass counts as
--- a turn for timers and move curses, so a freeze can wear off.
+-- pass turn when side to move has no legal move, pass counts as
+-- turn for timers and move curses, so freeze wears off
 function Match.passTurn(m)
     if m.chess.winner then return nil, "The game is over." end
     if m.pending then return nil, "Pick a card first." end
@@ -424,7 +424,7 @@ function Match.canUseCards(m, colour)
     return true
 end
 
--- Use a card from your hand. squares are the board clicks the card needs.
+-- use a card from hand, squares are board clicks card needs
 function Match.useCard(m, index, squares)
     local colour = m.chess.turn
     if m.chess.winner then return nil, "The game is over." end
@@ -439,16 +439,16 @@ function Match.useCard(m, index, squares)
     end
 
     local n = Match.copy(m)
-    -- Remove the used card first, so cards that change the hand (Tax,
-    -- Lockout, Switch, Copycat) see the hand that is left.
+    -- remove used card first, so cards that change hand tax
+    -- lockout switch copycat see hand that is left
     table.remove(n.hands[colour], index)
     ok, why = Cards.checkTargets(n, colour, card, squares or {})
     if not ok then return nil, why end
     ok, why = card.apply(n, colour, squares or {})
     if not ok then return nil, why end
 
-    -- A card is not a chess move. There is no en passant chance on the next
-    -- move, and castling rights must follow the pieces on the board.
+    -- card not chess move, no en passant chance on next
+    -- move, castling rights follow pieces on board
     n.chess.ep = nil
     local board = n.chess.board
     local c = n.chess.castling
@@ -462,7 +462,7 @@ function Match.useCard(m, index, squares)
     n.lastCard, n.lastCardBy = id, colour
     n.message = card.name
     if card.free then return n end
-    -- A card that costs the turn passes the turn, but it is not a chess move.
+    -- card that costs turn passes turn, not chess move
     n.chess.turn = Chess.other(colour)
     return Match.finishTurn(n, colour, false)
 end
@@ -480,13 +480,13 @@ function Match.pickDraft(m, index)
     return Match.nextDraft(n)
 end
 
--- Card text for the hand, used by the screen.
+-- card text for hand, used by screen
 function Match.cardInfo(m, colour, index)
     local id = m.hands[colour][index]
     return id and Cards.byId[id] or nil
 end
 
--- Save/load as a chunk of data (no love.* calls). UI writes it to disk.
+-- save load as chunk of data, no love calls, ui writes to disk
 function Match.toData(m)
     return {
         board = m.chess.board,
@@ -525,7 +525,7 @@ function Match.fromData(data)
     m.chess.winner = data.winner
     m.hands = data.hands or {w = {}, b = {}}
     m.effects = data.effects or {w = newEffects(), b = newEffects()}
-    -- Fill any missing effect fields from older saves.
+    -- fill missing effect fields from older saves
     for _, c in ipairs({"w", "b"}) do
         local fresh = newEffects()
         for k, v in pairs(fresh) do

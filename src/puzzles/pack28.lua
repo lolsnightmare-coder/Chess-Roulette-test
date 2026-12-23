@@ -1,5 +1,5 @@
--- Puzzle pack 28.
--- The tests check every answer.
+-- puzzle pack 28, dont lose it
+-- tests check every answer, scary
 return {
     {id = "p5401", name = "New Field", piece = "Queen",
      fen = "1Q6/8/8/3K4/qk6/8/8/8 w - - 0 1",

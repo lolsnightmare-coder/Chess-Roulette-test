@@ -1,5 +1,5 @@
--- Achievements. Each one looks at the profile and unlocks once.
--- No love.* calls here, so the terminal tests can use this file.
+-- achievements, each one looks at profile and unlocks once
+-- no love calls here, so terminal tests can use this file
 
 local Achievements = {}
 
@@ -17,7 +17,7 @@ local function campaignBest(p)
     return (p.flags and p.flags.campaignBest) or 0
 end
 
--- id: used in the save file. test gets the profile and returns true or false.
+-- id used in save file, test gets profile returns true or false
 Achievements.list = {
     {id = "first_game", name = "First Steps",
         desc = "Finish one game.",
@@ -257,8 +257,8 @@ function Achievements.count(p)
     return n
 end
 
--- Return a list of achievements that are true now but not saved yet.
--- This also marks them and adds XP to the profile.
+-- return achievements true now but not saved yet
+-- also marks them and adds xp to profile
 function Achievements.check(p)
     local newOnes = {}
     for _, def in ipairs(Achievements.list) do

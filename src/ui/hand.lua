@@ -1,8 +1,8 @@
--- Draws the player hand and the 3-card draw, and reports mouse hits.
+-- draws player hand and 3-card draw, reports mouse hits
 --
--- The hand sits in the right column of the play screen, under the status.
--- The draw takes the whole screen, because it is a decision that stops the
--- game for a moment.
+-- hand sits in right column of play screen under status
+-- draw takes whole screen, a decision that stops
+-- game for a moment
 
 local Cards = require("src.cards")
 local Theme = require("src.ui.theme")
@@ -139,8 +139,8 @@ local function turnCount(n)
     return n .. (n == 1 and " turn" or " turns")
 end
 
--- Draw the other side's hand below your hand while its open-hand timer runs.
--- Compact cards show the name, the type and the tier.
+-- draw other side's hand below yours while open-hand timer runs
+-- compact cards show name, type and tier
 function Hand.drawOpen(m, viewer)
     local w, h = love.graphics.getDimensions()
     local side = Board.frame(w, h).side

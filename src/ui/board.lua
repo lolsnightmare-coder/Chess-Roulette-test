@@ -1,4 +1,4 @@
--- Draws the board and turns mouse clicks into squares.
+-- draws board and turns mouse clicks into squares
 
 local Chess = require("src.chess")
 local Theme = require("src.ui.theme")
@@ -10,9 +10,9 @@ Board.ox = 0
 Board.oy = 0
 Board.size = 60
 
--- The play screen is two columns: the board on the left, the hand and the
--- status on the right. Both board.lua and hand.lua read this one frame, so
--- the board and the cards can never drift apart.
+-- play screen is two columns, board left hand and status right
+-- both board and hand read this one frame, so
+-- board and cards never drift apart
 function Board.frame(w, h)
     local margin = 28
     local sideWidth = math.min(320, math.floor(w * 0.32))
@@ -66,8 +66,8 @@ function Board.draw(chess, selected, marks, themeIndex, showCoords, slide, style
             local base = darkSquare and palette.dark or palette.light
             love.graphics.setColor(base)
             love.graphics.rectangle("fill", x, y, Board.size, Board.size)
-            -- The letters take the other colour of the palette, so they stay
-            -- readable on a light square and on a dark square.
+            -- letters take other palette colour, stay
+            -- readable on light and dark squares
             local letter = darkSquare and palette.light or palette.dark
             if showCoords and rank == 1 then
                 love.graphics.setColor(letter)
@@ -125,8 +125,8 @@ function Board.draw(chess, selected, marks, themeIndex, showCoords, slide, style
         love.graphics.circle("fill", cx, cy, Board.size * 0.13)
     end
 
-    -- The art keeps a margin inside its cell. Draw a little wider, so the
-    -- piece fills the square and the board does not look empty.
+    -- art keeps margin in cell, draw a bit wider so
+    -- piece fills square and board not empty
     local over = math.floor(Board.size * 0.07)
     local moving = slide and slide.to
     for sq = 1, 64 do
@@ -138,8 +138,8 @@ function Board.draw(chess, selected, marks, themeIndex, showCoords, slide, style
         end
     end
 
-    -- A moved piece slides to its new square. The eye follows the piece, so
-    -- the player can see which one moved.
+    -- moved piece slides to new square, eye follows it so
+    -- player can see which one moved
     if slide and slide.piece then
         local x1, y1 = squareXY(slide.from)
         local x2, y2 = squareXY(slide.to)

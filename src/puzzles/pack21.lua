@@ -1,5 +1,5 @@
--- Puzzle pack 21.
--- The tests check every answer.
+-- puzzle pack 21, dont lose it
+-- tests check every answer, scary
 return {
     {id = "p4001", name = "Iron Road", piece = "Queen",
      fen = "8/8/6q1/K7/7Q/8/3N1Q2/6k1 w - - 0 1",

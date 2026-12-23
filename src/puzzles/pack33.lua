@@ -1,5 +1,5 @@
--- Puzzle pack 33.
--- The tests check every answer.
+-- puzzle pack 33, dont lose it
+-- tests check every answer, scary
 return {
     {id = "p6401", name = "Green Bridge", piece = "Knight",
      fen = "8/5N2/8/K5k1/8/8/8/8 w - - 0 1",

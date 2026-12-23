@@ -1,5 +1,5 @@
--- Puzzle pack 17.
--- The tests check every answer.
+-- puzzle pack 17, dont lose it
+-- tests check every answer, scary
 return {
     {id = "p3201", name = "New Field", piece = "Rook",
      fen = "8/4R3/4k3/8/1K6/8/8/8 w - - 0 1",

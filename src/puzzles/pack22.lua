@@ -1,5 +1,5 @@
--- Puzzle pack 22.
--- The tests check every answer.
+-- puzzle pack 22, dont lose it
+-- tests check every answer, scary
 return {
     {id = "p4201", name = "Green Bridge", piece = "Bishop",
      fen = "8/8/8/8/3B2p1/5K2/8/k7 w - - 0 1",

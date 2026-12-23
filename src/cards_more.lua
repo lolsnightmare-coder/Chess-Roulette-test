@@ -1,5 +1,5 @@
--- More cards for Chess Roulette. src/cards.lua adds this list to the codex.
--- This file has no love.* calls, so the terminal tests can run it.
+-- more cards for chess roulette, cards.lua adds this list to codex
+-- no love calls, terminal tests can run it
 
 local Chess = require("src.chess")
 
@@ -36,7 +36,7 @@ local function pawnDir(colour)
     return colour == "w" and 1 or -1
 end
 
--- Put a piece on a square. A pawn that reaches its far rank becomes a queen.
+-- put piece on square, pawn reaching far rank becomes queen
 local function place(board, sq, piece)
     if piece and Chess.typeOf(piece) == "p" then
         local rank = Chess.rankOf(sq)
@@ -50,7 +50,7 @@ local function place(board, sq, piece)
 end
 
 local list = {
-    -- Tier 1 abilities
+    -- tier 1 abilities
     {
         id = "push", name = "Push", type = ABILITY, tier = 1,
         desc = "Move one of your pawns one square forward.",
@@ -182,8 +182,8 @@ local list = {
             local pawns = squaresOf(m, colour, "p")
             if #pawns == 0 then return false, "You have no pawn to drop." end
             local pawnSq = pawns[1]
-            -- Take the restored piece off the lost list first, then record
-            -- the dropped pawn as the new last lost piece.
+            -- take restored piece off lost list first, then record
+            -- dropped pawn as new last lost piece
             table.remove(lost)
             m.chess.board[pawnSq] = nil
             table.insert(lost, {piece = colour .. "p", sq = pawnSq})
@@ -192,7 +192,7 @@ local list = {
         end,
     },
 
-    -- Tier 1 curses
+    -- tier 1 curses
     {
         id = "knight_bound", name = "Knight Bound", type = CURSE, tier = 1,
         desc = "Curse yourself: your next move must be a knight move.",
@@ -250,7 +250,7 @@ local list = {
         end,
     },
 
-    -- Tier 2 abilities
+    -- tier 2 abilities
     {
         id = "ward", name = "Ward", type = ABILITY, tier = 2, free = true,
         desc = "One of your squares cannot be picked by enemy cards for 2 enemy turns. You still move.",
@@ -306,7 +306,7 @@ local list = {
         apply = function(m, colour, sqs)
             local foe = other(colour)
             local mine, theirs = m.hands[colour], m.hands[foe]
-            -- Match.useCard removed the used Switch card before this runs.
+            -- match useCard removed used switch card before this runs
             if #mine < 1 then
                 return false, "You need another card to swap."
             end
@@ -370,7 +370,7 @@ local list = {
         end,
     },
 
-    -- Tier 2 curses
+    -- tier 2 curses
     {
         id = "clogged", name = "Clogged", type = CURSE, tier = 2,
         desc = "Curse yourself: you lose one card slot for the rest of the game.",
@@ -440,7 +440,7 @@ local list = {
         end,
     },
 
-    -- Tier 3 abilities
+    -- tier 3 abilities
     {
         id = "blackout", name = "Blackout", type = ABILITY, tier = 3, free = true,
         desc = "The enemy is silent for 2 turns and you see their hand.",
@@ -532,7 +532,7 @@ local list = {
         end,
     },
 
-    -- Tier 3 curses
+    -- tier 3 curses
     {
         id = "collapse", name = "Collapse", type = CURSE, tier = 3,
         desc = "Curse yourself: lose two of your pawns.",
@@ -564,7 +564,7 @@ local list = {
         desc = "Curse yourself: you are silent for 2 turns and lose a card.",
         targets = {},
         apply = function(m, colour, sqs)
-            -- Match.useCard removed the used Lockout card before this runs.
+            -- match useCard removed used lockout card before this runs
             local hand = m.hands[colour]
             if #hand < 1 then return false, "You have no other card to lose." end
             m.effects[colour].silence = 2

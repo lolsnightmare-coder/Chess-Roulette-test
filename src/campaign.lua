@@ -1,4 +1,4 @@
--- Campaign: twenty-four games against stronger bots. Win one to open the next.
+-- campaign: twenty four games vs stronger bots, win one to open next
 
 local Campaign = {}
 
@@ -109,12 +109,12 @@ function Campaign.count()
     return #Campaign.STAGES
 end
 
--- The most stages won in a row from the start.
+-- most stages won in a row from start
 function Campaign.best(p)
     return (p.flags and p.flags.campaignBest) or 0
 end
 
--- The next stage that can be played.
+-- next stage that can be played
 function Campaign.unlocked(p)
     local best = Campaign.best(p)
     if best >= #Campaign.STAGES then return #Campaign.STAGES end
@@ -128,7 +128,7 @@ function Campaign.status(p, index)
     return "locked"
 end
 
--- Mark a stage. Returns the XP reward the first time, else 0.
+-- mark a stage, returns xp reward first time else 0
 function Campaign.complete(p, index, won)
     if not won then return 0 end
     p.flags = p.flags or {}

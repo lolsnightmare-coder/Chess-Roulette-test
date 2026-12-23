@@ -1,5 +1,5 @@
--- Extra screens: profile, settings, achievements, card codex, campaign,
--- puzzles, tutorial and the replay of the last game.
+-- extra screens: profile, settings, achievements, card codex, campaign,
+-- puzzles, tutorial and replay of last game
 
 local Theme = require("src.ui.theme")
 local Widgets = require("src.ui.widgets")
@@ -50,7 +50,7 @@ local function header(title, subtitle)
     end
 end
 
--- Profile ---------------------------------------------------------------
+-- profile
 function Screens.profile(p)
     begin()
     local w = love.graphics.getWidth()
@@ -81,7 +81,7 @@ function Screens.profile(p)
     Widgets.small("Win streak now: " .. p.streak, 494, 240, 200)
     Widgets.small("Best win streak: " .. p.bestStreak, 494, 266, 200)
 
-    -- XP bar to the next title.
+    -- xp bar to next title
     local cur = Profile.levelFor(p.xp)
     local nxt = Profile.TITLES[cur + 1]
     local frac = 0
@@ -124,7 +124,7 @@ function Screens.profile(p)
     backButton()
 end
 
--- Settings --------------------------------------------------------------
+-- settings
 local function settingsRow(key, label, y, valueText, active)
     Widgets.small(label, 80, y + 9, 420)
     add("setting", key, 620, y, 300, 38, valueText, active)
@@ -178,7 +178,7 @@ function Screens.settings(s)
     backButton()
 end
 
--- Achievements ----------------------------------------------------------
+-- achievements
 local ACH_PER_PAGE = 24
 
 function Screens.achievements(p, page)
@@ -218,10 +218,10 @@ function Screens.achievements(p, page)
     return maxPage
 end
 
--- Card codex ------------------------------------------------------------
+-- card codex
 local CODEX_PER_PAGE = 21
 
--- Each room is a filter for the codex list.
+-- each room is a filter for codex list
 Screens.CODEX_ROOMS = {
     {name = "All", test = function() return true end},
     {name = "Abilities", test = function(c) return c.type == "ability" end},
@@ -284,7 +284,7 @@ function Screens.codex(page, room)
     return maxPage
 end
 
--- Campaign --------------------------------------------------------------
+-- campaign
 local function stagesWon(p)
     local n = 0
     for i = 1, Campaign.count() do
@@ -324,7 +324,7 @@ function Screens.campaign(p, page)
         love.graphics.setColor(colour)
         love.graphics.rectangle("fill", 50, y, 900, 60, 8)
 
-        -- The open stage gets a brass edge, so it is the first row you see.
+        -- open stage gets brass edge, first row you see
         if status == "open" then
             love.graphics.setColor(Theme.brass)
             love.graphics.rectangle("fill", 50, y + 8, 4, 44, 2)
@@ -356,7 +356,7 @@ function Screens.campaign(p, page)
     return maxPage
 end
 
--- Puzzles ---------------------------------------------------------------
+-- puzzles
 local PUZZLES_PER_PAGE = 7
 
 function Screens.puzzles(p, page)
@@ -392,7 +392,7 @@ function Screens.puzzles(p, page)
     return maxPage
 end
 
--- Tutorial --------------------------------------------------------------
+-- tutorial
 Screens.TUTORIAL_PAGES = {
     {
         title = "The goal",
@@ -589,7 +589,7 @@ function Screens.tutorial(page)
             line == "" and Theme.faint or Theme.text)
     end
 
-    -- One mark per page, so the reader can see how much is left.
+    -- one mark per page, so reader sees how much left
     local pages = #Screens.TUTORIAL_PAGES
     local startX = 500 - (pages - 1) * 11
     for i = 1, pages do
@@ -602,7 +602,7 @@ function Screens.tutorial(page)
     add("back", nil, 24, 724, 120, 44, "BACK")
 end
 
--- Replay ----------------------------------------------------------------
+-- replay
 local function count(n, word)
     if n == 1 then return n .. " " .. word end
     return n .. " " .. word .. "s"
@@ -672,7 +672,7 @@ function Screens.replay(r, page)
     return maxPage
 end
 
--- PGN viewer -------------------------------------------------------------
+-- pgn viewer
 local PGN_LINES_PER_PAGE = 20
 
 function Screens.pgn(r, page)
@@ -703,7 +703,7 @@ function Screens.pgn(r, page)
     return maxPage
 end
 
--- Stats -----------------------------------------------------------------
+-- stats
 function Screens.stats(p)
     begin()
     local w = love.graphics.getWidth()
@@ -767,7 +767,7 @@ function Screens.stats(p)
     backButton()
 end
 
--- Card collection --------------------------------------------------------
+-- card collection
 local COLLECTION_PER_PAGE = 21
 
 function Screens.collection(p, page, ownedOnly)
@@ -831,7 +831,7 @@ function Screens.collection(p, page, ownedOnly)
     return maxPage
 end
 
--- Replay browser ---------------------------------------------------------
+-- replay browser
 local REPLAYS_PER_PAGE = 6
 
 function Screens.replays(p, page)
@@ -848,7 +848,7 @@ function Screens.replays(p, page)
         Widgets.small("No saved games yet. Finish a game to fill this list.",
             84, 140, 700, Theme.dim)
     end
-    -- Newest game first.
+    -- newest game first
     for slot = 1, REPLAYS_PER_PAGE do
         local index = total - (page - 1) * REPLAYS_PER_PAGE - slot + 1
         local r = list[index]

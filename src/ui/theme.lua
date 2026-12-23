@@ -1,8 +1,8 @@
--- Colours, board palettes and fonts for every screen.
+-- colours, board palettes and fonts for every screen
 --
--- The look is a private chess club: green baize, brass and cream. Brass is
--- the only bright colour, so it marks the one action that matters on a
--- screen. Everything else stays quiet.
+-- look is private chess club: green baize, brass and cream, brass is
+-- only bright colour, marks the one action that matters
+-- screen, everything else stays quiet
 
 local Theme = {}
 
@@ -31,7 +31,7 @@ Theme.curse = hex("a8544c")
 Theme.blue = hex("6a90b8")
 Theme.purple = hex("8a76b8")
 
--- Kept for the old callers: the first board, and the mark colours.
+-- kept for old callers: first board and mark colours
 Theme.select = Theme.brass
 Theme.hint = {0.10, 0.09, 0.06, 0.34}
 Theme.gold = Theme.brass
@@ -119,7 +119,7 @@ Theme.boards = {
     },
 }
 
--- The old names point at the first palette.
+-- old names point at first palette
 Theme.light = Theme.boards[1].light
 Theme.dark = Theme.boards[1].dark
 

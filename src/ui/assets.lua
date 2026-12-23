@@ -1,9 +1,9 @@
--- Loads the CC0 pictures and sounds. See CREDITS.md for the sources.
+-- loads cc0 pictures and sounds, see CREDITS.md for sources
 
 local Assets = {}
 
 local PIECE_ORDER = {"p", "r", "n", "b", "q", "k"}
--- Each cell is 64 by 64 with the 52 pixel piece centred in it.
+-- each cell is 64x64 with 52px piece centred
 local CELL = 64
 
 function Assets.load()
@@ -45,7 +45,7 @@ function Assets.play(name, volume)
     sound:play()
 end
 
--- Piece style tints, in the same order as Settings.STYLES.
+-- piece style tints, same order as settings styles
 Assets.STYLE_TINTS = {
     {1, 1, 1},
     {1, 0.95, 0.82},
@@ -62,7 +62,7 @@ function Assets.drawPiece(piece, x, y, size, style)
     local quad = Assets.quads and Assets.quads[kind]
     if not image or not quad then return end
     local scale = size / CELL
-    -- The style tint is the piece colour, so it also resets the last colour.
+    -- style tint is piece colour, also resets last colour
     local tint = Assets.STYLE_TINTS[style or 1] or Assets.STYLE_TINTS[1]
     love.graphics.setColor(tint[1], tint[2], tint[3], 1)
     love.graphics.draw(image, quad, x, y, 0, scale, scale)

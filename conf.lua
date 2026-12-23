@@ -1,5 +1,5 @@
--- Settings for the game. Keep this file simple: LÖVE runs it before the
--- game starts, so a mistake here stops the whole game.
+-- settings for the game, keep it simple or the whole thing dies
+-- game starts, so a mistake here stops the whole game
 function love.conf(t)
     t.identity = "chess-roulette"
     t.window.title = "Chess Roulette"

@@ -1,5 +1,5 @@
--- Puzzle pack 30.
--- The tests check every answer.
+-- puzzle pack 30, dont lose it
+-- tests check every answer, scary
 return {
     {id = "p5801", name = "Dry Point", piece = "Bishop",
      fen = "8/3k4/8/4P3/4r1B1/8/8/3K4 w - - 0 1",

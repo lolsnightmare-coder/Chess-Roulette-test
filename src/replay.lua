@@ -1,6 +1,6 @@
--- Replay of one game: moves, cards and draws in order.
--- It can write a PGN file, so a game can be read again later.
--- No love.* calls here, so the terminal tests can use this file.
+-- replay of one game: moves, cards and draws in order
+-- can write pgn file, so game can be read again later
+-- no love calls, terminal tests can use this file
 
 local Chess = require("src.chess")
 
@@ -19,9 +19,9 @@ function Replay.new(meta)
     }
 end
 
--- entry = {colour=, fullmove=, piece=, from=, to=, capture=, promo=, fen=}
--- fen is the position before the move. The PGN writer uses it to bring the
--- reader back in line after a card or a lost turn (Skip).
+-- entry = colour, fullmove, piece, from, to, capture, promo, fen
+-- fen is position before move, pgn writer uses it to bring
+-- reader back in line after card or lost turn skip
 function Replay.addMove(r, entry)
     r.entries[#r.entries + 1] = {
         kind = "move",
@@ -67,8 +67,8 @@ function Replay.countCards(r)
     return n
 end
 
--- A short name for the move, like Nf3, exd5 or O-O.
--- The piece can come as the type only ("r") or as a full code ("wr").
+-- short name for move, like Nf3, exd5 or O-O
+-- piece can come as type only r or full code wr
 function Replay.san(entry)
     local kind = entry.piece or ""
     if #kind == 2 then kind = kind:sub(2) end
@@ -94,14 +94,14 @@ function Replay.resultString(r)
     return r.meta.result or "*"
 end
 
--- Short summary line for the replay browser.
+-- short summary line for replay browser
 function Replay.summary(r)
     local meta = r.meta or {}
     return (meta.white or "White") .. " vs " .. (meta.black or "Black")
 end
 
--- Build the PGN text. Cards become short comments. The headers carry the
--- mode, the bot ratings and the card clock, so a reader knows the rules.
+-- build pgn text, cards become short comments, headers carry
+-- mode, bot ratings and card clock, so reader knows rules
 function Replay.toPgn(r)
     local meta = r.meta or {}
     local lines = {}
@@ -127,9 +127,9 @@ function Replay.toPgn(r)
     local prev = nil
     for _, e in ipairs(r.entries) do
         if e.kind == "move" then
-            -- A card can change the board or the turn, and Skip gives one
-            -- side two moves in a row. In those cases the move carries the
-            -- position before it, so the reader can restore the board.
+            -- card can change board or turn, skip gives one
+            -- side two moves in a row, move carries
+            -- position before it, so reader restores board
             local needFen = e.fen and (not prev or prev.kind ~= "move"
                 or prev.colour == e.colour)
             if needFen then
@@ -157,7 +157,7 @@ function Replay.toPgn(r)
     end
     body[#body + 1] = Replay.resultString(r)
 
-    -- Wrap at about 78 characters, as PGN files do.
+    -- wrap at about 78 chars, as pgn files do
     local line = ""
     for _, part in ipairs(body) do
         if #line + #part + 1 > 78 then
@@ -171,7 +171,7 @@ function Replay.toPgn(r)
     return table.concat(lines, "\n") .. "\n"
 end
 
--- Counts for the replay viewer.
+-- counts for replay viewer
 function Replay.stats(r)
     local st = {moves = 0, cards = 0, drafts = 0, captures = 0,
         byColour = {w = 0, b = 0}}
@@ -191,7 +191,7 @@ function Replay.stats(r)
     return st
 end
 
--- The PGN text as a list of lines, for the PGN screen.
+-- pgn text as list of lines, for pgn screen
 function Replay.pgnLines(r)
     local out = {}
     for line in (Replay.toPgn(r) .. "\n"):gmatch("(.-)\n") do
@@ -200,7 +200,7 @@ function Replay.pgnLines(r)
     return out
 end
 
--- The SAN text of one legal move, in the same form that Replay.san writes.
+-- san text of one legal move, same form as Replay.san
 local function moveSan(move)
     return Replay.san({
         piece = Chess.typeOf(move.piece), from = move.from, to = move.to,
@@ -230,8 +230,8 @@ local function parseHeaders(text)
     return meta
 end
 
--- Read a PGN text back into a replay. Moves, cards and draws come back in
--- order. Returns nil and a reason when the text has a move that is not legal.
+-- read pgn text back into replay, moves cards draws come back in
+-- order, nil and reason when move not legal
 function Replay.fromPgn(text)
     if type(text) ~= "string" then return nil, "There is no PGN text." end
     local body = {}
@@ -272,7 +272,7 @@ function Replay.fromPgn(text)
             local fen = token.comment:match("^%s*fen:%s*(.-)%s*$")
             local draw = token.comment:match("^%s*draw:%s*(.-)%s*$")
             if fen then
-                -- Restore the board and the turn from the writer.
+                -- restore board and turn from writer
                 chess = Chess.fromFen(fen)
                 pendingFen = fen
             elseif draw then
@@ -285,9 +285,9 @@ function Replay.fromPgn(text)
             local word = token.word
             if word == "1-0" or word == "0-1" or word == "1/2-1/2"
                 or word == "*" then
-                -- The result token ends the move list.
+                -- result token ends move list
             elseif word:match("^%d+%.*$") then
-                -- A move number.
+                -- a move number
             else
                 local found = nil
                 for _, mv in ipairs(Chess.moves(chess)) do

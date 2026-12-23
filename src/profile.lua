@@ -1,12 +1,12 @@
--- Player profile: rating, win record, level and saved flags.
--- No love.* calls here, so the terminal tests can use this file.
+-- player profile: rating, win record, level, saved flags
+-- no love calls, terminal tests can use this file
 
 local Profile = {}
 
 Profile.START_RATING = 1200
 Profile.MIN_RATING = 100
 
--- Each title needs this much XP. The level is the place in this list.
+-- each title needs this much xp, level is place in list
 Profile.TITLES = {
     {xp = 0, name = "Beginner"},
     {xp = 100, name = "Learner"},
@@ -26,46 +26,46 @@ function Profile.new()
         wins = 0,
         losses = 0,
         draws = 0,
-        streak = 0,       -- wins in a row now
-        bestStreak = 0,   -- best run of wins
+        streak = 0,       -- wins in a row now, dont break it
+        bestStreak = 0,   -- best run of wins, flex
         xp = 0,
         level = 1,
-        cardsUsed = 0,    -- cards played over all games
-        movesPlayed = 0,  -- chess moves over all games
+        cardsUsed = 0,    -- cards played over all games, spammy
+        movesPlayed = 0,  -- chess moves over all games, many
         kingsTaken = 0,
-        flags = {},       -- one-off facts for achievements
-        puzzles = {},     -- puzzle id -> true when solved
-        achievements = {},-- achievement id -> true
+        flags = {},       -- one-off facts for achievements, secret
+        puzzles = {},     -- puzzle id -> true when solved, clever
+        achievements = {},-- achievement id -> true, shiny
         cardsByType = {ability = 0, curse = 0},
-        cardTiers = {0, 0, 0}, -- cards used at tier 1, 2 and 3
+        cardTiers = {0, 0, 0}, -- cards used at tier 1, 2 and 3, fancy
         winsByColour = {w = 0, b = 0},
-        longestGame = 0,   -- most moves in one game
-        fastestWin = 0,    -- fewest moves in a won game, 0 = none yet
-        gamesByMode = {},  -- mode name -> game count
-        history = {},      -- last 50 games, newest last
-        cardsSeen = {},    -- card id -> true when it was shown in a draw
-        cardsOwned = {},   -- card id -> true when it was picked in a draw
-        replays = {},      -- last saved games for the replay browser
-        daily = {},        -- last daily game: date, result, won
+        longestGame = 0,   -- most moves in one game, marathon
+        fastestWin = 0,    -- fewest moves in a won game, 0 = none yet, speedy
+        gamesByMode = {},  -- mode name -> game count, busy
+        history = {},      -- last 50 games, newest last, nostalgia
+        cardsSeen = {},    -- card id -> true when shown in draw
+        cardsOwned = {},   -- card id -> true when picked in draw
+        replays = {},      -- last saved games for replay browser
+        daily = {},        -- last daily game: date, result, won, routine
         gauntlet = {best = 0},
         seedRuns = 0,
     }
 end
 
--- Keep a finished replay for the replay browser.
+-- keep a finished replay for replay browser
 function Profile.addReplay(p, replay)
     p.replays = p.replays or {}
     p.replays[#p.replays + 1] = replay
     while #p.replays > 10 do table.remove(p.replays, 1) end
 end
 
--- Record a card that was shown to the player in a draw.
+-- record a card shown to player in draw
 function Profile.seeCard(p, id)
     p.cardsSeen = p.cardsSeen or {}
     p.cardsSeen[id] = true
 end
 
--- Record a card that the player picked in a draw.
+-- record a card player picked in draw
 function Profile.ownCard(p, id)
     p.cardsSeen = p.cardsSeen or {}
     p.cardsOwned = p.cardsOwned or {}
@@ -73,19 +73,19 @@ function Profile.ownCard(p, id)
     p.cardsOwned[id] = true
 end
 
--- True when the player has seen or picked this card.
+-- true when player seen or picked this card
 function Profile.collected(p, id)
     return (p.cardsSeen and p.cardsSeen[id] == true)
         or (p.cardsOwned and p.cardsOwned[id] == true)
 end
 
--- The chance that a player with `my` rating beats a bot with `foe` rating.
+-- chance player with my rating beats bot with foe rating
 function Profile.expected(my, foe)
     if not my or not foe then return 0.5 end
     return 1 / (1 + 10 ^ ((foe - my) / 400))
 end
 
--- A new player moves fast. A high player moves slow.
+-- new player moves fast, high player moves slow
 function Profile.kFactor(p)
     if p.games < 10 then return 40 end
     if p.rating >= 2100 then return 16 end
@@ -98,7 +98,7 @@ local function round(x)
     return -math.floor(-x + 0.5)
 end
 
--- score is 1 for a win, 0.5 for a draw and 0 for a loss.
+-- score 1 win, 0.5 draw, 0 loss
 function Profile.newRating(p, score, foeElo)
     local delta = Profile.kFactor(p) *
         (score - Profile.expected(p.rating, foeElo or p.rating))
@@ -124,7 +124,7 @@ function Profile.xpToNext(p)
     return math.max(0, nextRow.xp - p.xp)
 end
 
--- Add XP and raise the level when a title needs less XP than we have.
+-- add xp and raise level when title needs less xp than we have
 function Profile.addXp(p, amount)
     if not amount or amount <= 0 then return p end
     p.xp = p.xp + amount
@@ -144,11 +144,11 @@ function Profile.title(p)
     return name
 end
 
--- Record one finished game against the bot.
--- opts = {result = "w"|"b"|"draw", colour = "w"|"b",
---         botElo = number, moves = number, cardsUsed = number,
---         usedCurse = boolean}
--- Returns the profile and a summary table.
+-- record one finished game vs bot
+-- opts = result w/b/draw, colour w/b,
+--         botElo number, moves number, cardsUsed number,
+--         usedCurse boolean
+-- returns profile and summary table
 function Profile.finishGame(p, opts)
     opts = opts or {}
     local colour = opts.colour or "w"

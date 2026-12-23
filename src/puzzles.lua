@@ -1,5 +1,5 @@
--- Small puzzles. The goal is to take the enemy king in one move.
--- The tests check every puzzle, so a bad FEN gives a failed test.
+-- small puzzles, goal take enemy king in one move
+-- tests check every puzzle, bad fen gives failed test
 
 local Chess = require("src.chess")
 
@@ -189,7 +189,7 @@ Puzzles.list = {
 
 }
 
--- Extra puzzle packs live in src/puzzles/packNN.lua. They load in order.
+-- extra puzzle packs in src/puzzles/packNN.lua, load in order
 for pack = 1, 64 do
     local ok, list = pcall(require, string.format("src.puzzles.pack%02d", pack))
     if ok and type(list) == "table" then
@@ -208,7 +208,7 @@ function Puzzles.startFen(puzzle)
     return puzzle.fen
 end
 
--- Check one move from the player. True when the move takes the king.
+-- check one move from player, true when takes king
 function Puzzles.check(puzzle, fromName, toName)
     if not puzzle then return false, "No puzzle." end
     local state = Chess.fromFen(puzzle.fen)
@@ -240,9 +240,9 @@ function Puzzles.solvedCount(p)
     return n
 end
 
--- Check each puzzle and its answer. Returns true, or false and a list of errors.
--- Every position needs one king per side, one FEN, and exactly one legal move
--- that takes the enemy king. That move must be the listed answer.
+-- check each puzzle and answer, true or false and errors
+-- every position needs one king per side, one fen, exactly one legal move
+-- that takes enemy king, must be listed answer
 function Puzzles.verifyAll()
     local errors = {}
     local seenFen = {}

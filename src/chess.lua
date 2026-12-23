@@ -1,6 +1,6 @@
--- Chess rules for Chess Roulette.
--- No check and no checkmate. A player wins by capturing the enemy king.
--- This file uses no love.* calls, so a plain Lua 5.1 runtime can test it.
+-- chess rules for chess roulette
+-- no check, no checkmate, win by capturing enemy king
+-- no love calls, plain lua 5.1 can test it
 
 local Chess = {}
 
@@ -17,7 +17,7 @@ local PAWN_STEP = {w = 1, b = -1}
 local PAWN_START = {w = 2, b = 7}
 local PAWN_LAST = {w = 8, b = 1}
 
--- Square index: 1..64, a1 = 1, h8 = 64.
+-- square index 1..64, a1=1, h8=64
 local function idx(file, rank)
     return (rank - 1) * 8 + file
 end
@@ -134,7 +134,7 @@ local function castleMoves(s, list, from, piece, colour)
     local rank = colour == "w" and 1 or 8
     local kingSide = colour == "w" and "wk" or "bk"
     local queenSide = colour == "w" and "wq" or "bq"
-    -- No check rule: an attacked square does not block the castle.
+    -- no check rule, attacked square doesnt block castle
     if s.castling[kingSide]
         and not s.board[idx(6, rank)] and not s.board[idx(7, rank)]
         and s.board[idx(8, rank)] == colour .. "r" then
@@ -214,7 +214,7 @@ end
 
 buildRookHomes()
 
--- Trusted apply. The caller must pass a move that Chess.movesFrom returns.
+-- trusted apply, caller must pass a move from movesFrom
 function Chess.applyMove(s, move)
     local piece = s.board[move.from]
     if not piece then return nil end
@@ -274,7 +274,7 @@ function Chess.applyMove(s, move)
     return n
 end
 
--- Checked apply. An illegal move is refused and the state is not changed.
+-- checked apply, illegal move refused, state unchanged
 function Chess.apply(s, move)
     if s.winner then return nil, "the game is over" end
     if type(move) ~= "table" or not move.from or not move.to then
@@ -344,7 +344,7 @@ function Chess.new()
     return Chess.fromFen(Chess.START_FEN)
 end
 
--- Write a position in FEN, so a replay can restore the board and the turn.
+-- write position in fen, so replay can restore board and turn
 function Chess.toFen(s)
     local rows = {}
     for rank = 8, 1, -1 do
@@ -412,7 +412,7 @@ function Chess.toAscii(s)
     return table.concat(rows, "\n")
 end
 
--- Small helpers for the card layer.
+-- small helpers for card layer
 Chess.fileOf = fileOf
 Chess.rankOf = rankOf
 Chess.sqIndex = idx

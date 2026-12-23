@@ -1,4 +1,4 @@
--- User settings. Small values, checked before they are saved.
+-- user settings, small values, checked before save
 
 local Settings = {}
 
@@ -6,18 +6,18 @@ Settings.THEMES = {"Classic", "Forest", "Ocean", "Midnight", "Candy",
     "Sand", "Moss", "Steel", "Plum", "Ember", "Ice", "Coffee", "Lemon",
     "Berry", "Night", "Clay"}
 
--- Piece styles tint the piece pictures. index 1 is the plain art.
+-- piece styles tint the piece pictures, index 1 is plain art
 Settings.STYLES = {"Classic", "Ivory", "Jade", "Rose", "Steel", "Gold"}
 
--- Animation speed. Each one gives a time factor for moves and draws.
+-- animation speed, each gives a time factor for moves and draws
 Settings.SPEEDS = {"Slow", "Normal", "Fast", "Instant"}
 local SPEED_FACTOR = {2, 1, 0.5, 0}
 
 Settings.defaults = {
     volume = 0.7,
-    theme = 1,          -- index into Settings.THEMES
-    style = 1,          -- index into Settings.STYLES
-    speed = 2,          -- index into Settings.SPEEDS
+    theme = 1,          -- index into themes
+    style = 1,          -- index into styles
+    speed = 2,          -- index into speeds
     animations = true,
     showHints = true,
     showCoords = true,
@@ -33,10 +33,10 @@ function Settings.new()
 end
 
 local function isNumber(value)
-    return type(value) == "number" and value == value  -- rejects NaN
+    return type(value) == "number" and value == value  -- rejects nan
 end
 
--- Set one value. Returns true, or false and a reason.
+-- set one value, true or false and a reason
 function Settings.set(s, key, value)
     if Settings.defaults[key] == nil then
         return false, "There is no setting called " .. tostring(key) .. "."
@@ -105,7 +105,7 @@ function Settings.speedName(s)
     return Settings.SPEEDS[s.speed] or Settings.SPEEDS[2]
 end
 
--- Time factor for moves and draws. Instant is zero.
+-- time factor for moves and draws, instant is zero
 function Settings.speedFactor(s)
     return SPEED_FACTOR[s.speed] or 1
 end
@@ -124,7 +124,7 @@ function Settings.fromData(data)
     local s = Settings.new()
     if type(data) ~= "table" then return s end
     for key, value in pairs(data) do
-        Settings.set(s, key, value)  -- bad old values are ignored
+        Settings.set(s, key, value)  -- bad old values ignored
     end
     return s
 end

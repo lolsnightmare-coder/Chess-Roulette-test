@@ -1,5 +1,5 @@
--- Puzzle pack 27.
--- The tests check every answer.
+-- puzzle pack 27, dont lose it
+-- tests check every answer, scary
 return {
     {id = "p5201", name = "Plain Sign", piece = "King",
      fen = "8/8/8/8/2K5/3k4/8/8 w - - 0 1",

@@ -1,6 +1,6 @@
--- Title screen: the club entrance. Start a game on the left, read your
--- record on the right, reach the other screens from the two rows at the
--- bottom.
+-- title screen: club entrance, start game left, read record right
+-- reach other screens from two rows at bottom
+-- bottom
 
 local Theme = require("src.ui.theme")
 local Widgets = require("src.ui.widgets")

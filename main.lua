@@ -1,18 +1,18 @@
--- Chess Roulette. Start here.
--- The game code is split into small files under src/.
--- README.md explains what each file does.
+-- chess roulette, start here, dont get lost
+-- game code split into small files under src/, tidy-ish
+-- README.md explains the files, read it maybe
 --
--- The game is plain Lua. The Cupid editor is a web page, and a tap there can
--- send a touch event and a mouse event. The game must use only one of them.
--- The finger position is kept for the hover tints.
+-- plain lua game. the cupid editor is a web page, a tap there can
+-- send a touch event and a mouse event. use only one of them
+-- finger position kept for hover tints
 
 local App = require("src.ui.app")
 
 local lastTouch = {time = -1, x = -100, y = -100}
 
--- A tap in the browser can arrive as a touch event and a mouse event.
--- Keep the touch and drop the one mouse event that copies it. Later mouse
--- clicks always count, even two fast clicks on the same square.
+-- a browser tap can arrive as touch and mouse
+-- keep the touch, drop the copycat mouse event. later mouse
+-- clicks always count, even two fast ones on the same square
 local function tap(x, y, button, fromTouch)
     local now = love.timer.getTime()
     if fromTouch then
@@ -28,16 +28,16 @@ local function tap(x, y, button, fromTouch)
     App.mousepressed(x, y, button)
 end
 
--- Some browser builds have no mouse position. This must never stop the game.
+-- some browsers have no mouse position, game must not die
 local function movePointer(x, y)
     if love.mouse.setPosition then
         pcall(love.mouse.setPosition, x, y)
     end
 end
 
--- The pictures, the sounds and the font live in assets.love. LÖVE does not
--- mount a package that sits in the game folder by its name. So read the bytes
--- and mount them from memory, at the top path, so "assets/..." still works.
+-- pictures, sounds and font live in assets.love. LÖVE does not
+-- mount a package in the game folder by name, so read the bytes
+-- and mount from memory, top path, so assets still work
 local function mountAssets()
     if not (love.filesystem and love.filesystem.mount) then return end
     if not (love.data and love.data.newFileData) then return end
@@ -79,14 +79,14 @@ function love.keypressed(key)
     end
 end
 
--- Stop the game while the window is in the background.
+-- stop the game while window is in background
 function love.focus(focused)
     App.setFocus(focused)
 end
 
--- Touch support: a finger press acts like a mouse click.
--- The finger position also becomes the mouse position, so the hover tints
--- and the hand lift follow the finger.
+-- touch support: finger press acts like mouse click
+-- finger position becomes mouse position, so hover tints
+-- and hand lift follow the finger
 function love.touchpressed(id, x, y, dx, dy, pressure)
     movePointer(x, y)
     tap(x, y, 1, true)
@@ -97,5 +97,5 @@ function love.touchmoved(id, x, y, dx, dy, pressure)
 end
 
 function love.toucherased(id, x, y, dx, dy)
-    -- Keep the last known position for the hover tints.
+    -- keep last known position for hover tints
 end

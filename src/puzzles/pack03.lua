@@ -1,5 +1,5 @@
--- Puzzle pack 3.
--- The tests check every answer.
+-- puzzle pack 3, dont lose it
+-- tests check every answer, scary
 return {
     {id = "p401", name = "Bright Room", piece = "Knight",
      fen = "8/3N4/1b3k2/2n5/1K6/8/2b5/8 w - - 0 1",

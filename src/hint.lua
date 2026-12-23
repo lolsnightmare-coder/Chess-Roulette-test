@@ -1,5 +1,5 @@
--- Hint: ask the bot search for one good move for the player.
--- This is a learning helper. It uses a strong level, not the game level.
+-- hint: ask bot search for one good move for player
+-- learning helper, uses strong level not game level
 
 local Match = require("src.match")
 local Bot = require("src.bot")

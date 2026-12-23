@@ -1,5 +1,5 @@
--- Puzzle pack 24.
--- The tests check every answer.
+-- puzzle pack 24, dont lose it
+-- tests check every answer, scary
 return {
     {id = "p4601", name = "Last Thread", piece = "Queen",
      fen = "3k1Q2/8/8/6K1/8/8/8/8 w - - 0 1",

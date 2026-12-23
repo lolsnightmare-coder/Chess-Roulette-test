@@ -1,5 +1,5 @@
--- Puzzle pack 34.
--- The tests check every answer.
+-- puzzle pack 34, dont lose it
+-- tests check every answer, scary
 return {
     {id = "p6601", name = "Silent Edge", piece = "Queen",
      fen = "8/1kQ5/5K2/8/8/8/8/8 w - - 0 1",

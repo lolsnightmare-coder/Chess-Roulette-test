@@ -1,5 +1,5 @@
--- The game screen and the screen router.
--- This file connects the data modules to the pictures on screen.
+-- game screen and screen router
+-- connects data modules to pictures on screen
 
 local Chess = require("src.chess")
 local Cards = require("src.cards")
@@ -27,19 +27,19 @@ local state = {
     screen = "menu",
     elo = 1200,
     cardsOn = true,
-    handAnim = 0,        -- seconds left of the hand draw animation
+    handAnim = 0,        -- seconds left of hand draw animation
     game = nil,
     selected = nil,
-    cardStep = nil,      -- {index=, kinds=, squares={}}
+    cardStep = nil,      -- index kinds squares
     message = nil,
     messageTime = 0,
     botWait = 0,
-    playMode = "bot",    -- bot, campaign, puzzle, daily, seed, gauntlet
+    playMode = "bot",    -- bot campaign puzzle daily seed gauntlet
     stageIndex = nil,
     puzzleId = nil,
     seed = nil,
     gauntletStep = 1,
-    flash = nil,         -- short square flash after a move
+    flash = nil,         -- short square flash after move
     collectionPage = 1,
     collectionOwned = false,
     replayPage = 1,
@@ -59,10 +59,10 @@ local state = {
     campaignPage = 1,
     achPage = 1,
     puzzlePage = 1,
-    paused = false,      -- true while the window has no focus
+    paused = false,      -- true while window has no focus
 }
 
--- Profiles and settings are small Lua tables in the save folder.
+-- profiles and settings small lua tables in save folder
 local function dumpValue(v)
     local t = type(v)
     if t == "string" then return string.format("%q", v)
@@ -130,14 +130,14 @@ local function applyVolume()
     end
 end
 
--- Play a sound when the matching switch is on. Click is a UI sound.
+-- play sound when matching switch on, click is ui sound
 local function playSound(name, isClick)
     if not state.settings.soundOn then return end
     if isClick and not state.settings.clickSounds then return end
     Assets.play(name, state.settings.volume)
 end
 
--- How long a slide, a draw animation or a bot wait takes now.
+-- how long slide draw animation or bot wait takes now
 local function animTime(base)
     return base * Settings.speedFactor(state.settings)
 end
@@ -303,7 +303,7 @@ local function handColour()
     return state.playerColour or "w"
 end
 
--- Record one move in the replay and in the game stats.
+-- record one move in replay and game stats
 local function recordMove(before, after)
     local lm = after.lastMove
     if not lm then return end
@@ -344,7 +344,7 @@ local function recordDraft(before, index)
     if id then Replay.addDraft(state.replay, before.pending.colour, id) end
 end
 
--- Work out the result and update the profile, campaign and puzzles once.
+-- work out result and update profile campaign puzzles once
 local function finishIfOver()
     if state.finished or not state.game then return end
     local result = Chess.result(state.game.chess)
@@ -568,7 +568,7 @@ local function playClick(x, y)
     end
 
     if m.pending then
-        -- The player picks only their own draw. The bot picks its own card.
+        -- player picks only own draw, bot picks own card
         if m.pending.colour ~= handColour() then return end
         local index = Hand.draftHit(x, y)
         if index then
@@ -614,8 +614,8 @@ local function playClick(x, y)
                 and nextState.lastMove.capture ~= nil
             recordMove(before, nextState)
             state.game = nextState
-            -- A puzzle takes one move. A move that does not take the king
-            -- ends the try; the player can press R to start it again.
+            -- puzzle takes one move, move not taking king
+            -- ends try, player can press r to restart
             if state.playMode == "puzzle"
                 and not Chess.result(nextState.chess) then
                 state.puzzleMissed = true
@@ -647,8 +647,8 @@ local function playClick(x, y)
     end
 end
 
--- LÖVE extras -----------------------------------------------------------
--- F11 toggles fullscreen. Some systems refuse it, so a failure is ignored.
+-- love extras
+-- f11 toggles fullscreen, some systems refuse, failure ignored
 function App.toggleFullscreen()
     if not (love.window and love.window.setFullscreen) then return end
     local okFull, isFull = pcall(love.window.getFullscreen)
@@ -656,7 +656,7 @@ function App.toggleFullscreen()
     if not okSet then toast("Fullscreen is not available here.") end
 end
 
--- F12 writes the screen to the save folder as a PNG file.
+-- f12 writes screen to save folder as png
 local shotCount = 0
 function App.screenshot()
     if not love.graphics.captureScreenshot then return end
@@ -667,7 +667,7 @@ function App.screenshot()
     else toast("Could not take a screenshot.") end
 end
 
--- The game waits while the window has no focus, so the bot and the clock stop.
+-- game waits while window no focus, bot and clock stop
 function App.setFocus(focused)
     state.paused = not focused
 end
@@ -822,7 +822,7 @@ function App.mousepressed(x, y, button)
         return
     end
 
-    -- Profile, achievements and stats have a back button only.
+    -- profile achievements stats have back button only
     local hit = Screens.hit(x, y)
     if hit and hit.kind == "back" then backToMenu() end
 end
@@ -835,7 +835,7 @@ function App.wheelmoved(dx, dy)
     end
 end
 
--- Save and load a game in the middle of a match.
+-- save and load game mid match
 saveGame = function()
     if not state.game then return end
     local data = Match.toData(state.game)
@@ -960,13 +960,13 @@ function App.keypressed(key)
     end
 end
 
--- Bot -------------------------------------------------------------------
+-- bot
 local function botPick()
     local before = state.game
     if before.chess.turn == handColour() or before.pending then return end
     local nextState, kind = Bot.act(before, "b", modeElo())
     if not nextState then
-        -- No card and no legal move: the bot passes its turn.
+        -- no card and no legal move, bot passes turn
         if #Match.legalMoves(before) == 0 then
             local passed = Match.passTurn(before)
             if passed then
@@ -1051,8 +1051,8 @@ function App.update(dt)
             state.botWait = botDelay()
         end
     elseif state.playMode ~= "puzzle" and #Match.legalMoves(m) == 0 then
-        -- The player has no legal move. Pass after a short wait, so a card
-        -- can still be used first.
+        -- player no legal move, pass after short wait so card
+        -- can still be used first
         state.botWait = state.botWait - dt
         if state.botWait <= 0 then
             local passed = Match.passTurn(m)
@@ -1066,8 +1066,8 @@ function App.update(dt)
     end
 end
 
--- Drawing ---------------------------------------------------------------
--- Result and turn text come first. The open-hand note is a second line.
+-- drawing
+-- result and turn text first, open-hand note second line
 local function statusLine(m)
     if state.puzzleMissed then
         return "Not the solution. Press R to try again."
@@ -1242,7 +1242,7 @@ local function drawPlay()
     drawMatchInfo(m, side)
 
     if m.pending and m.pending.colour == handColour() then
-        -- Cards shown to the player count for the card collection.
+        -- cards shown to player count for card collection
         for _, id in ipairs(m.pending.cards) do
             Profile.seeCard(state.profile, id)
         end
@@ -1310,11 +1310,11 @@ function App.draw()
     elseif screen == "play" then
         drawPlay()
     end
-    -- Toasts belong to the game. On a side screen they cover the title.
+    -- toasts belong to game, on side screen cover title
     if screen == "menu" or screen == "play" then drawToasts() end
 end
 
--- The tests read the screen state from here.
+-- tests read screen state from here
 App._state = state
 
 return App

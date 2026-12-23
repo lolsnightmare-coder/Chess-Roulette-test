@@ -1,5 +1,5 @@
--- Card data and card effects for Chess Roulette.
--- This file has no love.* calls, so the terminal tests can run it.
+-- card data and card effects for chess roulette
+-- no love calls, terminal tests can run it
 
 local Chess = require("src.chess")
 
@@ -40,7 +40,7 @@ local function squaresOf(m, colour, kind)
     return out
 end
 
--- True when sq is on the owner's first two ranks.
+-- true when sq on owners first two ranks
 local function onHomeRanks(colour, sq)
     local rank = Chess.rankOf(sq)
     if colour == "w" then return rank <= 2 end
@@ -51,7 +51,7 @@ local function randomOf(list)
     return list[math.random(#list)]
 end
 
--- Put a piece on a square. A pawn that reaches its far rank becomes a queen.
+-- put piece on square, pawn reaching far rank becomes queen
 local function place(board, sq, piece)
     if piece and Chess.typeOf(piece) == "p" then
         local rank = Chess.rankOf(sq)
@@ -65,7 +65,7 @@ local function place(board, sq, piece)
 end
 
 local list = {
-    -- Tier 1 abilities
+    -- tier 1 abilities
     {
         id = "revive", name = "Revive", type = ABILITY, tier = 1, free = true,
         desc = "Bring back your last lost piece on its file. You still move.",
@@ -176,7 +176,7 @@ local list = {
         end,
     },
 
-    -- Tier 1 curses
+    -- tier 1 curses
     {
         id = "anchored", name = "Anchored", type = CURSE, tier = 1,
         desc = "Curse yourself: your next move must be a pawn move.",
@@ -219,7 +219,7 @@ local list = {
         end,
     },
 
-    -- Tier 2 abilities
+    -- tier 2 abilities
     {
         id = "revenge", name = "Revenge", type = ABILITY, tier = 2,
         desc = "Take the piece that took your last piece. You lose your turn.",
@@ -270,7 +270,7 @@ local list = {
             if from == via or via == to or from == to then
                 return false, "Each move must go to a new square."
             end
-            -- Check moves on a scratch board so a bad second move changes nothing.
+            -- check moves on scratch board so bad second move changes nothing
             local scratch = {chess = Chess.clone(m.chess)}
             scratch.chess.turn = colour
             local first = Chess.findMove(scratch.chess, from, via)
@@ -411,7 +411,7 @@ local list = {
         end,
     },
 
-    -- Tier 2 curses
+    -- tier 2 curses
     {
         id = "rust", name = "Rust", type = CURSE, tier = 2,
         desc = "One of your rooks cannot move for 2 turns.",
@@ -473,13 +473,13 @@ local list = {
         end,
     },
 
-    -- Tier 3 abilities
+    -- tier 3 abilities
     {
         id = "spy", name = "Spy", type = ABILITY, tier = 3, free = true,
         desc = "Use one enemy piece for one move.",
         targets = {"enemyNonKing"},
-        -- Sets effects[colour].spy = sq. Match lets that one piece move as
-        -- if it were yours for one move. See match.lua.
+        -- sets effects colour spy = sq, match lets that piece move as
+        -- if it were yours for one move, see match.lua
         apply = function(m, colour, sqs)
             m.effects[colour].spy = sqs[1]
             return true
@@ -560,12 +560,12 @@ local list = {
         end,
     },
 
-    -- Tier 3 curses
+    -- tier 3 curses
     {
         id = "skip", name = "Skip", type = CURSE, tier = 3,
         desc = "You lose your next turn.",
         targets = {},
-        -- Sets effects[colour].skipNext. Match passes the turn. See match.lua.
+        -- sets effects colour skipNext, match passes turn, see match.lua
         apply = function(m, colour, sqs)
             m.effects[colour].skipNext = true
             return true
@@ -622,7 +622,7 @@ local list = {
         desc = "Lose one card from your hand at random.",
         targets = {},
         apply = function(m, colour, sqs)
-            -- Match.useCard removed the used Tax card before this runs.
+            -- match useCard removed used tax card before this runs
             local hand = m.hands[colour]
             if #hand < 1 then return false, "You have no other card to lose." end
             table.remove(hand, math.random(#hand))
@@ -638,7 +638,7 @@ local list = {
             return true
         end,
     },
-    -- More tier 1 abilities
+    -- more tier 1 abilities
     {
         id = "sniper", name = "Sniper", type = ABILITY, tier = 1,
         desc = "Take an enemy pawn from far away.",
@@ -670,7 +670,7 @@ local list = {
             return true
         end,
     },
-    -- More tier 2 abilities
+    -- more tier 2 abilities
     {
         id = "bodyguard", name = "Bodyguard", type = ABILITY, tier = 2,
         desc = "Put a new pawn on an empty home square.",
@@ -689,7 +689,7 @@ local list = {
             return true
         end,
     },
-    -- More tier 3 abilities
+    -- more tier 3 abilities
     {
         id = "storm", name = "Storm", type = ABILITY, tier = 3,
         desc = "Remove two enemy pawns from the board.",
@@ -743,7 +743,7 @@ local list = {
             return true
         end,
     },
-    -- More curses
+    -- more curses
     {
         id = "stumble", name = "Stumble", type = CURSE, tier = 1,
         desc = "Your next move must be a pawn move.",
@@ -802,7 +802,7 @@ local list = {
     },
 }
 
--- More cards live in their own files, so the main list stays short.
+-- more cards live in own files, so main list stays short
 for _, file in ipairs({"src.cards_more", "src.cards_pack3"}) do
     for _, card in ipairs(require(file)) do
         list[#list + 1] = card
@@ -822,7 +822,7 @@ end
 
 Cards.all = list
 
--- Tier 1 opens at move 1, tier 2 at move 20, tier 3 at move 32.
+-- tier 1 opens move 1, tier 2 move 20, tier 3 move 32
 function Cards.tierAtMove(fullmove)
     if fullmove >= 32 then return 3 end
     if fullmove >= 20 then return 2 end
@@ -894,10 +894,10 @@ function Cards.targetSquares(m, colour, kind)
                     and Chess.typeOf(piece) == "p" and Chess.rankOf(sq) <= 4
             end
         elseif kind == "emptyNext" then
-            -- Any empty square; apply() checks it is next to the first pick.
+            -- any empty square, apply checks next to first pick
             ok = piece == nil
         end
-        -- A warded enemy piece cannot be picked by a card.
+        -- warded enemy piece cannot be picked by card
         if ok and piece and Chess.colourOf(piece) == foe
             and m.effects and m.effects[foe]
             and m.effects[foe].warded
@@ -923,8 +923,8 @@ function Cards.checkTargets(m, colour, card, sqs)
     return true
 end
 
--- A draw shows two cards that can be both abilities, both curses,
--- or one ability and one curse, and a third random card.
+-- draw shows two cards, both abilities, both curses,
+-- or one ability one curse and a third random card
 function Cards.offer(tier, rand)
     rand = rand or math.random
     tier = math.max(1, tier or 1)

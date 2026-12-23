@@ -1,5 +1,5 @@
--- Puzzle pack 5.
--- The tests check every answer.
+-- puzzle pack 5, dont lose it
+-- tests check every answer, scary
 return {
     {id = "p801", name = "Plain Sign", piece = "Rook",
      fen = "8/KB2R3/4k3/3N4/8/8/8/8 w - - 0 1",

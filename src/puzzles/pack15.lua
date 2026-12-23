@@ -1,5 +1,5 @@
--- Puzzle pack 15.
--- The tests check every answer.
+-- puzzle pack 15, dont lose it
+-- tests check every answer, scary
 return {
     {id = "p2801", name = "Bold Path", piece = "King",
      fen = "8/8/8/8/8/7K/7k/8 w - - 0 1",

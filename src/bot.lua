@@ -1,7 +1,7 @@
--- Bot for Chess Roulette. Single player only: the bot runs on the same
--- machine as the player. It has no network calls.
--- The Elo label is a guide. Strength comes from search depth and blunder chance.
--- This file has no love.* calls, so the terminal tests can run it.
+-- bot for chess roulette. single player only: the bot runs on the same
+-- machine as the player. it has no network calls
+-- the elo label is a guide. strength comes from search depth and blunder chance
+-- this file has no love.* calls, so the terminal tests can run it
 
 local Chess = require("src.chess")
 local Cards = require("src.cards")
@@ -17,9 +17,9 @@ Bot.CARD_TRIES = 4
 Bot.DRAFT_TIER = 10
 Bot.DRAFT_FREE = 15
 
--- Five levels from the design notes. A weaker level looks fewer moves deep
--- and picks a move from a small pool of near-best moves. It never picks a
--- move from the whole legal list, so it does not play random moves.
+-- five levels from the design notes. a weaker level looks fewer moves deep
+-- and picks a move from a small pool of near-best moves. it never picks a
+-- move from the whole legal list, so it does not play random moves
 Bot.LEVELS = {
     {elo = 600,  depth = 1, window = 70, choices = 3},
     {elo = 900,  depth = 1, window = 40, choices = 2},
@@ -41,15 +41,15 @@ function Bot.levelFor(elo)
 end
 
 function Bot.depthFor(level)
-    -- Each level searches one ply deeper than its base depth, so every
-    -- level keeps its own search depth. Weak levels score every legal move
-    -- with a full window, so they stay fast at the same depth. The node
-    -- limit keeps a deep search bounded on plain Lua.
+    -- each level searches one ply deeper than its base depth, so every
+    -- level keeps its own search depth. weak levels score every legal move
+    -- with a full window, so they stay fast at the same depth. the node
+    -- limit keeps a deep search bounded on plain lua
     return (level.depth or 1) + 1
 end
 
--- Training weights. test/train_bot.lua changes these to tune the bot.
--- Values from self-play training in test/train_bot.lua.
+-- training weights. test/train_bot.lua changes these to tune the bot
+-- values from self-play training in test/train_bot.lua
 Bot.W = {
     pst = 1.0,
     bishopPair = 20,
@@ -57,7 +57,7 @@ Bot.W = {
     isolated = -15,
     passed = 1.0,
     rookOpen = 15,
-    rookSemi = 13, -- raised from 8 in 5000-game self-play (test/train_selfplay.lua)
+    rookSemi = 13, -- raised from 8 in 5000 game self play, see train_selfplay
     rook7 = 20,
     connected = 8,
     shield = 10,
@@ -65,8 +65,8 @@ Bot.W = {
     kingAttack = 2,
 }
 
--- Piece-square tables. Rows run from rank 8 to rank 1, a-file first.
--- Values are for White. Black reads the same table turned over.
+-- piece-square tables. rows run from rank 8 to rank 1, a-file first
+-- values are for white. black reads the same table turned over
 local function table64(rows)
     local t = {}
     for i = 1, 8 do
@@ -154,7 +154,7 @@ local PST = {
 
 local PASSED = {0, 0, 5, 10, 20, 35, 60, 90, 0}
 
--- Turn a square over for the other colour.
+-- turn a square over for the other colour
 local FLIP = {}
 for sq = 1, 64 do
     local f = (sq - 1) % 8 + 1
@@ -165,8 +165,8 @@ end
 local function fileOf(sq) return (sq - 1) % 8 + 1 end
 local function rankOf(sq) return math.floor((sq - 1) / 8) + 1 end
 
--- Fast square and piece lookups. The score runs at every search leaf, so it
--- does not call string helpers or build tables there.
+-- fast square and piece lookups. the score runs at every search leaf, so it
+-- does not call string helpers or build tables there
 local FILE, RANK = {}, {}
 for sq = 1, 64 do
     FILE[sq] = (sq - 1) % 8 + 1
@@ -185,16 +185,16 @@ local function pieceValue(piece)
     return piece and (Bot.VALUE[KIND_OF[piece]] or 0) or 0
 end
 
--- Scratch arrays for sideEval. The function fills and clears them on each
--- call, so a leaf score allocates no tables.
+-- scratch arrays for sideeval. the function fills and clears them on each
+-- call, so a leaf score allocates no tables
 local EV_PF, EV_PR, EV_ROOK = {}, {}, {}
 local EV_OWN, EV_FILE = {}, {}
 local EV_FOE_MIN, EV_FOE_MAX = {}, {}
 
--- Board score for one side: material, piece squares, pawn structure, rook
--- files, bishop pair and a pawn shield for the king. Positive is good.
+-- board score for one side: material, piece squares, pawn structure, rook
+-- files, bishop pair and a pawn shield for the king. positive is good
 -- `phase` runs from 0 (endgame) to 256 (midgame), so the score moves slowly
--- from one game stage to the next, like the tapered eval in Stockfish.
+-- from one game stage to the next, like the tapered eval in stockfish
 local function sideEval(board, colour, phase, ekFile, ekRank)
     local W = Bot.W
     local VALUE = Bot.VALUE
@@ -361,12 +361,12 @@ local function sideEval(board, colour, phase, ekFile, ekRank)
     return score
 end
 
--- Piece values decide the board phase. Pawns and kings do not count.
+-- piece values decide the board phase. pawns and kings do not count
 local PHASE = {n = 1, b = 1, r = 2, q = 4}
 
--- Value of a hand when the viewer knows the cards. An ability helps the
--- holder. A curse hurts the holder. A closed hand uses HAND_AVERAGE for
--- each card.
+-- value of a hand when the viewer knows the cards. an ability helps the
+-- holder. a curse hurts the holder. a closed hand uses hand_average for
+-- each card
 local HAND_AVERAGE = 18
 function Bot.handValue(ids)
     local score = 0
@@ -386,8 +386,8 @@ function Bot.handValue(ids)
     return score
 end
 
--- Hand score for `side` as seen by `viewer`. The viewer knows its own hand.
--- It knows the other hand only while that hand's openBook timer runs.
+-- hand score for `side` as seen by `viewer`. the viewer knows its own hand
+-- it knows the other hand only while that hand's openbook timer runs
 local function seenHandScore(effects, hands, side, viewer)
     local ids = hands and hands[side] or {}
     local e = effects and effects[side]
@@ -397,10 +397,10 @@ local function seenHandScore(effects, hands, side, viewer)
     return HAND_AVERAGE * #ids
 end
 
--- Card effects and hand value score on the same board as the move search.
--- Positive is good for the owner of the effect. The static part does not
--- change with the board. Frozen, shielded and spy values follow the piece
--- on the board, so they stay correct at search leaves.
+-- card effects and hand value score on the same board as the move search
+-- positive is good for the owner of the effect. the static part does not
+-- change with the board. frozen, shielded and spy values follow the piece
+-- on the board, so they stay correct at search leaves
 local function effectStaticScore(e, handScore)
     local score = 0
     if e then
@@ -454,9 +454,9 @@ local function effectSideScore(board, e, handScore)
     return effectStaticScore(e, handScore) + effectDynamicScore(board, e)
 end
 
--- Static evaluation from the point of view of `colour`. When card effects or
--- hands are given, the same score includes both sides' card terms. The move
--- search, card search, draft and scoreMatch all use this one function.
+-- static evaluation from the point of view of `colour`. when card effects or
+-- hands are given, the same score includes both sides' card terms. the move
+-- search, card search, draft and scorematch all use this one function
 function Bot.evaluate(s, colour, effects, hands)
     if not s or not s.board then return 0 end
     local board = s.board
@@ -472,8 +472,8 @@ function Bot.evaluate(s, colour, effects, hands)
             end
         end
     end
-    -- The start position has 24 phase points. `phase` is 0 in the endgame
-    -- and 256 in the midgame.
+    -- the start position has 24 phase points. `phase` is 0 in the endgame
+    -- and 256 in the midgame
     if phase > 24 then phase = 24 end
     phase = phase * 256 / 24
     local wkFile, wkRank, bkFile, bkRank
@@ -493,11 +493,11 @@ function Bot.evaluate(s, colour, effects, hands)
     return score + bScore - wScore
 end
 
--- Search -----------------------------------------------------------------
+-- search -----------------------------------------------------------------
 Bot.QDEPTH = 7
 
--- Transposition table with a plain-Lua position key. No bit library is
--- used. The key is two 26-bit sums packed into one exact Lua number.
+-- transposition table with a plain-lua position key. no bit library is
+-- used. the key is two 26-bit sums packed into one exact lua number
 local TT_SIZE = 16384
 local HASH_MOD = 67108864 -- 2^26
 local PIECE_ID = {
@@ -564,7 +564,7 @@ local function positionHash(s)
     return h1 * HASH_MOD + h2
 end
 
--- King attacks ---------------------------------------------------------
+-- king attacks ---------------------------------------------------------
 local KNIGHT_STEPS = {
     {1, 2}, {2, 1}, {2, -1}, {1, -2},
     {-1, -2}, {-2, -1}, {-2, 1}, {-1, 2},
@@ -580,8 +580,8 @@ local function kingSquare(board, colour)
     return nil
 end
 
--- True when a piece of `by` attacks square `sq`. No check rule here: any
--- attack on the king square is a threat to win on the next move.
+-- true when a piece of `by` attacks square `sq`. no check rule here: any
+-- attack on the king square is a threat to win on the next move
 local function squareAttackedBy(board, sq, by)
     local f, r = fileOf(sq), rankOf(sq)
     local pawnRank = r + (by == "w" and -1 or 1)
@@ -646,9 +646,9 @@ local function kingAttacked(s, colour)
     return squareAttackedBy(s.board, sq, Chess.other(colour))
 end
 
--- Return the effects when any of them change search rules. Silence,
+-- return the effects when any of them change search rules. silence
 -- open-book and spy do not change which moves are legal, so they are left
--- out. This keeps card-free searches on the fast path.
+-- out. this keeps card-free searches on the fast path
 local function activeEffects(effects)
     if not effects then return nil end
     for _, colour in ipairs({"w", "b"}) do
@@ -668,8 +668,8 @@ local function activeEffects(effects)
 end
 
 local function newCtx(limit, effects, hands, viewer)
-    -- Effects stay fixed during one search, so a fresh TT per search is safe
-    -- with card rules on. This keeps the TT fast when a card is active.
+    -- effects stay fixed during one search, so a fresh tt per search is safe
+    -- with card rules on. this keeps the tt fast when a card is active
     local ctx = {
         killer1 = {}, killer2 = {}, history = {}, nullPly = -1,
         nodes = 0, maxNodes = limit or Bot.MAX_NODES or 400000,
@@ -694,9 +694,9 @@ local function newCtx(limit, effects, hands, viewer)
     return ctx
 end
 
--- One leaf score for board, card effects and hands. The static card term is
--- computed once per search. Only frozen, shielded and spy terms touch the
--- board again at each leaf.
+-- one leaf score for board, card effects and hands. the static card term is
+-- computed once per search. only frozen, shielded and spy terms touch the
+-- board again at each leaf
 local function evalState(ctx, s, colour)
     local score = Bot.evaluate(s, colour)
     if not ctx.staticCardTerm then return score end
@@ -712,8 +712,8 @@ local function evalState(ctx, s, colour)
     return score - term
 end
 
--- A move is legal in the search when Match's card effects allow it. Effect
--- timers do not tick during the search, so they count for the whole line.
+-- a move is legal in the search when match's card effects allow it. effect
+-- timers do not tick during the search, so they count for the whole line
 local function allowedInSearch(ctx, colour, move)
     local effects = ctx and ctx.restrict
     if not effects then return true end
@@ -868,8 +868,8 @@ function quiesce(ctx, s, colour, alpha, beta, depth, ply)
     return alpha
 end
 
--- True when `colour` has a knight, bishop, rook or queen on the board.
--- Null move pruning is unsafe without a heavy piece that can make a threat.
+-- true when `colour` has a knight, bishop, rook or queen on the board
+-- null move pruning is unsafe without a heavy piece that can make a threat
 local function hasNonPawn(s, colour)
     local white = colour == "w"
     for sq = 1, 64 do
@@ -882,12 +882,12 @@ local function hasNonPawn(s, colour)
     return false
 end
 
--- Search with the Stockfish ideas: transposition table, null move pruning,
--- late move reductions, futility pruning and principal variation search.
--- Weak levels still get exact scores for their near-best pools.
--- A reverse futility rule (cut a node when the static score is far above
--- beta) was tried and removed. At a shallow depth it cut moves that win a
--- bishop, so the bot gave back a winning knight.
+-- search with the stockfish ideas: transposition table, null move pruning
+-- late move reductions, futility pruning and principal variation search
+-- weak levels still get exact scores for their near-best pools
+-- a reverse futility rule (cut a node when the static score is far above
+-- beta) was tried and removed. at a shallow depth it cut moves that win a
+-- bishop, so the bot gave back a winning knight
 function negamax(ctx, s, colour, depth, alpha, beta, ply)
     if s.winner then
         if s.winner == colour then return Bot.WIN - ply end
@@ -901,9 +901,9 @@ function negamax(ctx, s, colour, depth, alpha, beta, ply)
     ctx.nodes = ctx.nodes + 1
 
     if depth <= 0 then
-        -- A king can be captured in this game. When the side to move has its
+        -- a king can be captured in this game. when the side to move has its
         -- king attacked, a quiet leaf is not safe: look one more ply so the
-        -- search sees the threat on the king.
+        -- search sees the threat on the king
         local safe = ctx.effects and ctx.effects[colour]
             and (ctx.effects[colour].kingSafe or 0) > 0
         if not safe and ctx.ext < 6 and kingAttacked(s, colour) then
@@ -935,8 +935,8 @@ function negamax(ctx, s, colour, depth, alpha, beta, ply)
 
     local wide = beta > -Bot.WIN / 2 and beta < Bot.WIN / 2
 
-    -- Null move pruning: let the foe move twice. If the foe still beats
-    -- beta, the real best move will do at least as well.
+    -- null move pruning: let the foe move twice. if the foe still beats
+    -- beta, the real best move will do at least as well
     if depth >= 3 and ply > 0 and ctx.nullPly ~= ply - 1 and wide
         and hasNonPawn(s, colour) then
         local ev = evalState(ctx, s, colour)
@@ -964,7 +964,7 @@ function negamax(ctx, s, colour, depth, alpha, beta, ply)
     if #moves == 0 then return evalState(ctx, s, colour) end
     orderMoves(ctx, moves, ply, ttMove)
 
-    -- At the frontier, a quiet move that is far below alpha cannot help.
+    -- at the frontier, a quiet move that is far below alpha cannot help
     local stand = nil
     if depth == 1 and ctx.ext == 0
         and alpha > -Bot.WIN / 2 and alpha < Bot.WIN / 2 then
@@ -988,12 +988,12 @@ function negamax(ctx, s, colour, depth, alpha, beta, ply)
                 local newDepth = depth - 1
                 local score
                 if count == 1 then
-                    -- The first move gets the full window.
+                    -- the first move gets the full window
                     score = -negamax(ctx, nextState, Chess.other(colour),
                         newDepth, -beta, -alpha, ply + 1)
                 else
-                    -- Late move reductions: quiet moves near the end of the
-                    -- list get a shallower look first.
+                    -- late move reductions: quiet moves near the end of the
+                    -- list get a shallower look first
                     local reduce = 0
                     if quiet and depth >= 3 and count > 3 and ctx.ext == 0 then
                         reduce = 1
@@ -1006,8 +1006,8 @@ function negamax(ctx, s, colour, depth, alpha, beta, ply)
                             newDepth, -beta, -alpha, ply + 1)
                     elseif reduce == 0 and score > alpha and score < beta
                         and not ctx.aborted then
-                        -- Principal variation search: re-search with the
-                        -- full window only when the null window failed high.
+                        -- principal variation search: re-search with the
+                        -- full window only when the null window failed high
                         score = -negamax(ctx, nextState, Chess.other(colour),
                             newDepth, -beta, -alpha, ply + 1)
                     end
@@ -1058,8 +1058,8 @@ end
 function Bot.search(s, colour, depth, alpha, beta, ply, effects, hands, viewer)
     local ctx = newCtx(nil, effects, hands, viewer or colour)
     local p = ply or 0
-    -- A card search starts with no move order. A short search first fills the
-    -- table with a good move, so the deep pass cuts more nodes.
+    -- a card search starts with no move order. a short search first fills the
+    -- table with a good move, so the deep pass cuts more nodes
     local d = math.floor(depth)
     if d >= 2 and alpha == -math.huge and beta == math.huge then
         for shallow = 1, d - 1 do
@@ -1077,8 +1077,8 @@ local function withTurn(chess, colour)
     return copy
 end
 
--- Score every legal move with iterative deepening. Returns a list sorted
--- from best to worst: {{move = move, score = n}, ...}.
+-- score every legal move with iterative deepening. returns a list sorted
+-- from best to worst: {{move = move, score = n}, ...}
 local function rootSearch(chess, colour, moves, maxDepth, exactAll, effects, hands)
     chess = withTurn(chess, colour)
     local ctx = newCtx(nil, effects, hands, colour)
@@ -1123,7 +1123,7 @@ local function rootSearch(chess, colour, moves, maxDepth, exactAll, effects, han
     return final
 end
 
--- Pick from the best moves. Low levels may pick a move close to the best.
+-- pick from the best moves. low levels may pick a move close to the best
 local function pickFromScored(scored, level)
     if not scored or #scored == 0 then return nil end
     local choices = level.choices or 1
@@ -1137,13 +1137,13 @@ local function pickFromScored(scored, level)
     return pool[math.random(#pool)].move
 end
 
--- Pick a move from a list of legal moves. The list comes from Match, so
--- frozen pieces and curses are respected at the first move.
+-- pick a move from a list of legal moves. the list comes from match, so
+-- frozen pieces and curses are respected at the first move
 function Bot.chooseMove(chess, colour, moves, elo, effects, hands)
     if not moves or #moves == 0 then return nil end
     local level = type(elo) == "table" and elo or Bot.levelFor(elo)
 
-    -- Always take the king when the move is there.
+    -- always take the king when the move is there
     for _, move in ipairs(moves) do
         if move.capture and Chess.typeOf(move.capture) == "k" then
             return move
@@ -1160,17 +1160,17 @@ function Bot.chooseMove(chess, colour, moves, elo, effects, hands)
     return pickFromScored(scored, level) or moves[1]
 end
 
--- Card play ---------------------------------------------------------------
--- The bot scores a card on the board the same way it scores a move: it tries
+-- card play ---------------------------------------------------------------
+-- the bot scores a card on the board the same way it scores a move: it tries
 -- the card on a copy of the match, looks a few moves ahead and compares the
--- result with its best move. A card that costs the turn must give a clearly
--- better result than the best move. A free card keeps the turn, so it only
--- has to make the position better. A curse hurts the bot that plays it, so
--- its score is lower and the bot keeps the curse in the hand.
--- The bot knows its own hand cards. It reads the other hand only while the
--- open-hand timer runs on that hand (from Peek).
+-- result with its best move. a card that costs the turn must give a clearly
+-- better result than the best move. a free card keeps the turn, so it only
+-- has to make the position better. a curse hurts the bot that plays it, so
+-- its score is lower and the bot keeps the curse in the hand
+-- the bot knows its own hand cards. it reads the other hand only while the
+-- open-hand timer runs on that hand (from peek)
 
--- Score a whole match state from the point of view of `colour`.
+-- score a whole match state from the point of view of `colour`
 function Bot.scoreMatch(m, colour)
     if m.chess.winner then
         if m.chess.winner == colour then return Bot.WIN end
@@ -1179,8 +1179,8 @@ function Bot.scoreMatch(m, colour)
     return Bot.evaluate(m.chess, colour, m.effects, m.hands)
 end
 
--- Card-aware search score. depth is the number of plies to look ahead from
--- the side to move. The leaf score already includes card effects and hands.
+-- card-aware search score. depth is the number of plies to look ahead from
+-- the side to move. the leaf score already includes card effects and hands
 local function valueOf(m, colour, depth)
     if m.chess.winner then
         return m.chess.winner == colour and Bot.WIN or -Bot.WIN
@@ -1208,8 +1208,8 @@ local function copyTable(value)
     return out
 end
 
--- A light copy of a match. The bot does not copy the undo stack, so a try
--- costs little.
+-- a light copy of a match. the bot does not copy the undo stack, so a try
+-- costs little
 local function cloneMatch(m)
     return {
         chess = Chess.clone(m.chess),
@@ -1229,8 +1229,8 @@ local function cloneMatch(m)
     }
 end
 
--- Try one card with the given square picks. Returns the new match or nil
--- when the card or the picks are not legal.
+-- try one card with the given square picks. returns the new match or nil
+-- when the card or the picks are not legal
 local function tryCard(m, colour, index, squares)
     local id = m.hands[colour][index]
     local card = id and Cards.byId[id]
@@ -1241,12 +1241,12 @@ local function tryCard(m, colour, index, squares)
     table.remove(n.hands[colour], index)
     n.lastCard, n.lastCardBy = id, colour
     if card.free then return n end
-    -- A card that costs the turn passes the turn, like a chess move.
+    -- a card that costs the turn passes the turn, like a chess move
     n.chess.turn = Chess.other(colour)
     return Match.finishTurn(n, colour, false)
 end
 
--- How many pieces of `by` can move to each square.
+-- how many pieces of `by` can move to each square
 local function attackMap(m, by)
     local counts = {}
     local scratch = Chess.clone(m.chess)
@@ -1273,8 +1273,8 @@ local function centre(sq)
         - math.abs(Chess.rankOf(sq) - 4.5)
 end
 
--- Highest score first, then square number, so the same position gives the
--- same pick.
+-- highest score first, then square number, so the same position gives the
+-- same pick
 local function ranked(m, colour, kind, scoreFn, limit)
     local list = Cards.targetSquares(m, colour, kind)
     table.sort(list, function(a, b)
@@ -1286,7 +1286,7 @@ local function ranked(m, colour, kind, scoreFn, limit)
     return list
 end
 
--- Build a short list of square picks to try for one card.
+-- build a short list of square picks to try for one card
 local function cardCandidates(m, colour, card, maps)
     local out = {}
     if #card.targets == 0 then return { {} } end
@@ -1347,9 +1347,9 @@ local function cardCandidates(m, colour, card, maps)
     elseif id == "swap" then
         pair(ownByValue(false, 5), foeByValue(4))
     elseif id == "trade" then
-        -- Trade needs an enemy piece that is not worth more than ours.
-        -- Pick low own pieces first and test the two dearest legal foes for
-        -- each, so one bad matchup cannot fill the candidate list.
+        -- trade needs an enemy piece that is not worth more than ours
+        -- pick low own pieces first and test the two dearest legal foes for
+        -- each, so one bad matchup cannot fill the candidate list
         local own = ranked(m, colour, "ownNonKing", function(sq)
             return -valAt(sq)
         end, 6)
@@ -1468,8 +1468,8 @@ local function cardCandidates(m, colour, card, maps)
             end
         end
     else
-        -- One-click cards: own piece (shield, bait), enemy piece (freeze,
-        -- spy, demolish) or a pawn to promote.
+        -- one-click cards: own piece (shield, bait), enemy piece (freeze
+        -- spy, demolish) or a pawn to promote
         local kind, desc, limit = nil, true, 4
         if id == "shield" or id == "bait" or id == "royal_swap" then
             kind = "ownNonKing"
@@ -1489,7 +1489,7 @@ local function cardCandidates(m, colour, card, maps)
             end
             return out
         end
-        -- Fallback for a card with other targets: a small grid of squares.
+        -- fallback for a card with other targets: a small grid of squares
         local lists = {}
         for i, k in ipairs(card.targets) do
             lists[i] = ranked(m, colour, k, safety, 4)
@@ -1514,15 +1514,15 @@ local function cardCandidates(m, colour, card, maps)
     return out
 end
 
--- Best card to use now: returns the new match, its value, the hand index
--- and the square picks, or nil.
+-- best card to use now: returns the new match, its value, the hand index
+-- and the square picks, or nil
 local function bestCard(m, colour, elo)
     local ok = Match.canUseCards(m, colour)
     if not ok then return nil end
     local hand = m.hands[colour]
     if #hand == 0 then return nil end
     local level = type(elo) == "table" and elo or Bot.levelFor(elo)
-    -- Low levels use cards at random and rarely.
+    -- low levels use cards at random and rarely
     if level.elo and level.elo <= 900 and math.random() > 0.35 then
         return nil
     end
@@ -1547,9 +1547,9 @@ local function bestCard(m, colour, elo)
         end
     end
     if #candidates == 0 then return nil end
-    -- Rank the square picks of each hand card with the shared card score.
-    -- Deep-search the best pick of each card first, then use the spare tries
-    -- on each card's next pick. One card cannot crowd out the other cards.
+    -- rank the square picks of each hand card with the shared card score
+    -- deep-search the best pick of each card first, then use the spare tries
+    -- on each card's next pick. one card cannot crowd out the other cards
     table.sort(candidates, function(a, b)
         if a.index ~= b.index then return a.index < b.index end
         if a.static ~= b.static then return a.static > b.static end
@@ -1585,8 +1585,8 @@ local function bestCard(m, colour, elo)
     return bestState, bestValue, bestIndex, bestSquares
 end
 
--- Best legal move on the real match state, with its value and a flag that
--- says the move came from the opening book.
+-- best legal move on the real match state, with its value and a flag that
+-- says the move came from the opening book
 local function bestMove(m, colour, elo)
     local moves = Match.legalMoves(m)
     if #moves == 0 then return nil, -math.huge, false end
@@ -1613,9 +1613,9 @@ local function bestMove(m, colour, elo)
     return move, value, false
 end
 
--- Do one bot turn: use a card or play a move, whichever is better.
--- Returns the new match state and "card" or "move", or nil when the bot has
--- nothing to do.
+-- do one bot turn: use a card or play a move, whichever is better
+-- returns the new match state and "card" or "move", or nil when the bot has
+-- nothing to do
 function Bot.act(m, colour, elo)
     if not m or m.chess.turn ~= colour or m.chess.winner or m.pending then
         return nil
@@ -1625,16 +1625,16 @@ function Bot.act(m, colour, elo)
     local move, moveValue, book = bestMove(m, colour, elo)
 
     if cardState then
-        -- A card that costs the turn gives up the move, so it must be
-        -- clearly better than the best move. A free card keeps the turn and
-        -- only has to make the position better. In the opening the bot does
-        -- not give up a book move for a small card trick.
+        -- a card that costs the turn gives up the move, so it must be
+        -- clearly better than the best move. a free card keeps the turn and
+        -- only has to make the position better. in the opening the bot does
+        -- not give up a book move for a small card trick
         local card = Cards.byId[m.hands[colour][cardIndex]]
         local margin = Bot.CARD_MARGIN
         if card and card.free then
             margin = 0
         elseif moveValue < -Bot.WIN + 5000 then
-            -- Every move loses the king. Use any card that delays the loss.
+            -- every move loses the king. use any card that delays the loss
             margin = 0
         elseif book then
             margin = 250
@@ -1652,18 +1652,18 @@ function Bot.act(m, colour, elo)
     return nil
 end
 
--- Try to use a card that wins material or saves the king.
--- Returns a new match state if a card was used, else nil.
--- It never reads the other player's hand. It only looks at its own hand.
+-- try to use a card that wins material or saves the king
+-- returns a new match state if a card was used, else nil
+-- it never reads the other player's hand. it only looks at its own hand
 function Bot.tryUseCard(m, colour, elo)
     local nextState, kind = Bot.act(m, colour, elo)
     if kind == "card" then return nextState end
     return nil
 end
 
--- Pick a card from an open draw. Score each card by what it can do on
--- this board now, not by tier alone. A weak card that removes a key pawn can
--- beat a strong card that has no target or no lost piece to bring back.
+-- pick a card from an open draw. score each card by what it can do on
+-- this board now, not by tier alone. a weak card that removes a key pawn can
+-- beat a strong card that has no target or no lost piece to bring back
 function Bot.chooseDraft(m, elo)
     if not m or not m.pending then return nil end
     local offered = m.pending.cards
@@ -1686,9 +1686,9 @@ function Bot.chooseDraft(m, elo)
         local score = -math.huge
         if card then
             if card.type == Cards.CURSE then
-                -- A curse is the last resort. Its score must not scale with
+                -- a curse is the last resort. its score must not scale with
                 -- the board score: a losing board score once made the bot
-                -- draft a curse over an ability.
+                -- draft a curse over an ability
                 score = -1e9 - card.tier * 10
             else
                 local test = cloneMatch(base)
@@ -1707,13 +1707,13 @@ function Bot.chooseDraft(m, elo)
                     end
                 end
                 if bestState then
-                    -- Use the same card-aware search as move and card play.
+                    -- use the same card-aware search as move and card play
                     score = valueOf(bestState, colour, look)
                         + card.tier * Bot.DRAFT_TIER
                         + (card.free and Bot.DRAFT_FREE or 0)
                 else
-                    -- The card has no use now, but it may become strong later
-                    -- (for example Revive before a piece is lost).
+                    -- the card has no use now, but it may become strong later
+                    -- (for example revive before a piece is lost)
                     score = baseScore - 10 + card.tier * Bot.DRAFT_TIER
                         + (card.free and Bot.DRAFT_FREE or 0)
                 end

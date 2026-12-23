@@ -1,8 +1,8 @@
--- Small drawing helpers. They keep the screens short.
+-- small drawing helpers, keeps screens short
 --
--- One rule for buttons: a brass fill marks the action that starts or
--- confirms something. A plain fill with a thin line is every other button.
--- A brass line and brass text mark a choice that is on.
+-- one rule for buttons: brass fill marks action that starts or
+-- confirms something, plain fill thin line is every other button
+-- brass line and brass text mark a choice that is on
 
 local Theme = require("src.ui.theme")
 
@@ -24,9 +24,9 @@ function Widgets.panel(rect, colour, line)
     end
 end
 
--- label(text, x, y, w, align, font, colour)
--- A missing width means "run to the right edge". A width of 0 would clip the
--- whole line, which is never what a caller wants.
+-- label text x y w align font colour
+-- missing width means run to right edge, width 0 clips
+-- whole line, never what caller wants
 function Widgets.label(text, x, y, w, align, font, colour)
     love.graphics.setColor(colour or Theme.text)
     love.graphics.setFont(font or Theme.font)
@@ -57,7 +57,7 @@ function Widgets.button(rect, text, active, kind)
         fill, textColour, line = Theme.panelLight, Theme.brass, Theme.brass
     end
 
-    -- A light move under the mouse tells the player the button can be used.
+    -- light move under mouse tells player button usable
     local mx, my = love.mouse.getPosition()
     if Widgets.contains(rect, mx, my) then
         if fill == Theme.brass then
@@ -84,7 +84,7 @@ function Widgets.bar(rect, fraction, colour)
         rect.w * fill, rect.h, rect.h / 2)
 end
 
--- A thin rule between two groups of content.
+-- thin rule between two groups of content
 function Widgets.rule(x, y, w, colour)
     love.graphics.setColor(colour or Theme.line)
     love.graphics.rectangle("fill", x, y, w, 1)
