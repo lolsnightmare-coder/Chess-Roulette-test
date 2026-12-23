@@ -80,6 +80,30 @@ end)())
 local pgood, perrors = Puzzles.verifyAll()
 ok("every puzzle has a good answer", pgood,
     perrors and table.concat(perrors, "; "))
+local badKings, badCaptures, badFens = 0, 0, 0
+local fens = {}
+for _, puzzle in ipairs(Puzzles.list) do
+    local state = Chess.fromFen(puzzle.fen)
+    local wk, bk = 0, 0
+    for sq = 1, 64 do
+        if state.board[sq] == "wk" then wk = wk + 1
+        elseif state.board[sq] == "bk" then bk = bk + 1 end
+    end
+    if wk ~= 1 or bk ~= 1 then badKings = badKings + 1 end
+    local captures = 0
+    for _, mv in ipairs(Chess.moves(state)) do
+        if mv.capture and Chess.typeOf(mv.capture) == "k" then
+            captures = captures + 1
+        end
+    end
+    if captures ~= 1 then badCaptures = badCaptures + 1 end
+    if fens[puzzle.fen] then badFens = badFens + 1 end
+    fens[puzzle.fen] = true
+end
+ok("every puzzle has one king per side", badKings == 0, badKings)
+ok("every puzzle has exactly one legal king capture", badCaptures == 0,
+    badCaptures)
+ok("every puzzle position is unique", badFens == 0, badFens)
 local ids = {}
 for _, puzzle in ipairs(Puzzles.list) do
     if ids[puzzle.id] then pgood = false end

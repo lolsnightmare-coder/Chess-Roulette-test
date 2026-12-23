@@ -241,13 +241,35 @@ function Puzzles.solvedCount(p)
 end
 
 -- Check each puzzle and its answer. Returns true, or false and a list of errors.
+-- Every position needs one king per side, one FEN, and exactly one legal move
+-- that takes the enemy king. That move must be the listed answer.
 function Puzzles.verifyAll()
     local errors = {}
+    local seenFen = {}
     for _, puzzle in ipairs(Puzzles.list) do
         local state = Chess.fromFen(puzzle.fen)
+        local whiteKings, blackKings = 0, 0
+        for sq = 1, 64 do
+            if state.board[sq] == "wk" then whiteKings = whiteKings + 1
+            elseif state.board[sq] == "bk" then blackKings = blackKings + 1 end
+        end
+        if whiteKings ~= 1 or blackKings ~= 1 then
+            errors[#errors + 1] = puzzle.id .. ": needs one king per side, got "
+                .. whiteKings .. " white and " .. blackKings .. " black"
+        end
+        local captures = 0
+        for _, move in ipairs(Chess.moves(state)) do
+            if move.capture and Chess.typeOf(move.capture) == "k" then
+                captures = captures + 1
+            end
+        end
+        if captures ~= 1 then
+            errors[#errors + 1] = puzzle.id .. ": needs one king capture, got "
+                .. captures
+        end
         local from = Chess.parseSquare(puzzle.solution.from)
         local to = Chess.parseSquare(puzzle.solution.to)
-        local move = Chess.findMove(state, from, to)
+        local move = from and to and Chess.findMove(state, from, to) or nil
         if not move then
             errors[#errors + 1] = puzzle.id .. ": the answer is not a legal move"
         else
@@ -255,6 +277,12 @@ function Puzzles.verifyAll()
             if not nextState or not Chess.winner(nextState) then
                 errors[#errors + 1] = puzzle.id .. ": the answer does not take the king"
             end
+        end
+        if seenFen[puzzle.fen] then
+            errors[#errors + 1] = puzzle.id .. ": same position as "
+                .. seenFen[puzzle.fen]
+        else
+            seenFen[puzzle.fen] = puzzle.id
         end
     end
     if #errors > 0 then return false, errors end

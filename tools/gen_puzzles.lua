@@ -92,18 +92,20 @@ local function tryBuild(index)
             board[from] = turn .. kind
             local to = targets[math.random(#targets)]
             board[to] = foe .. "k"
-            -- The other king takes a free square that does not touch the
-            -- enemy king.
-            local placed = false
-            for _ = 1, 40 do
-                local ownK = math.random(64)
-                local f, r = Chess.fileOf(ownK), Chess.rankOf(ownK)
-                local kf, kr = Chess.fileOf(to), Chess.rankOf(to)
-                if not board[ownK]
-                    and (math.abs(f - kf) > 1 or math.abs(r - kr) > 1) then
-                    board[ownK] = turn .. "k"
-                    placed = true
-                    break
+            -- A king attacker is already the side's only king. For any other
+            -- piece, the side's king takes a free square away from the foe king.
+            local placed = kind == "k"
+            if not placed then
+                for _ = 1, 40 do
+                    local ownK = math.random(64)
+                    local f, r = Chess.fileOf(ownK), Chess.rankOf(ownK)
+                    local kf, kr = Chess.fileOf(to), Chess.rankOf(to)
+                    if not board[ownK]
+                        and (math.abs(f - kf) > 1 or math.abs(r - kr) > 1) then
+                        board[ownK] = turn .. "k"
+                        placed = true
+                        break
+                    end
                 end
             end
             if placed then
